@@ -53,6 +53,8 @@ async function compareXml(docxBuf, xmlText, opts) {
     xFoldBr(Ds); xFoldBr(Xs);
     let A = xTokenize(Ds), B = xTokenize(Xs);
     if (o.wordsOnly) { A = A.filter(t => t.cls !== 'P'); B = B.filter(t => t.cls !== 'P'); }
+    // list labels: compared only when Word types them (“(1)⇥”); a list Word numbers itself has no label in the text
+    if (!A.some(t => t.chars.length && t.chars.every(c => c.tlab))) B = B.filter(t => !(t.chars.length && t.chars.every(c => c.ctx && c.ctx.xlab)));
     const anchorP = o.anchorP || (A[0] ? tokP(A[0]) : null);
     const perP = new Map(); A.forEach(t => { const P = tokP(t); perP.set(P, (perP.get(P) || 0) + 1); });
     const ops = xDiffKeys(A.map(t => t.k), B.map(t => t.k));
@@ -146,6 +148,10 @@ async function compareXml(docxBuf, xmlText, opts) {
     const inXref = t => { const el = t.chars[0] && t.chars[0].el; return !!(el && el.closest && el.closest('xref')); };
     const procHunk = ({ D, I, prevA, nextA, nearB }) => {
       if (!D.length && !I.length) return;
+      // a day typed with a leading zero in Word (“Received: 09 October”) is the same date; <day>09</day> is the XML form
+      if (o.where === 'meta' && D.length === 1 && I.length === 1 && D[0].cls === 'N' && I[0].cls === 'N' && Number(D[0].k) === Number(I[0].k)) return;
+      // a list label in the XML only: Word numbers that list itself
+      if (!D.length && I.length && I.some(t => t.chars.length && t.chars.every(c => c.ctx && c.ctx.xlab)) && I.every(t => t.chars.length && t.chars.every(c => (c.ctx && c.ctx.xlab) || c.syn))) return;
       // punctuation the comparer itself adds for the XML side (“Title: ”, “; ” between names) is never reported on its own
       if (!D.length && I.every(t => t.chars.length && t.chars.every(c => c.syn))) return;
       // a stray private-use / zero-width character is reported once by the structure check
@@ -158,6 +164,8 @@ async function compareXml(docxBuf, xmlText, opts) {
       }
       const LBL = /^(Section|Figure|Table|Equation|Scheme|Appendix|Algorithm|Chart|Box|Video|Eq)$/;
       if (I.length && I.every(t => LBL.test(t.k) && inXref(t)) && (!D.length || (D.length === 1 && I.length === 1 && (D[0].k === I[0].k + 's' || (D[0].k === 'Eqs' && I[0].k === 'Equation') || (D[0].k === 'Appendices' && I[0].k === 'Appendix'))))) { stat.conv++; return; }
+      // “Figures 5–7”, “Tables 2–4”, “Sections 4.2–4.6” in Word: MDPI XML links every item, “Figure 5, Figure 6 and Figure 7” (XML guideline 5.1, 5.2)
+      if (D.length === 1 && /^[–\-—]$/.test(D[0].k) && prevA && nextA && I.length && I.some(inXref) && xLabelRange(A, A.indexOf(prevA), A.indexOf(nextA), I, LBL)) { stat.conv++; return; }
       if (o.noise) { const nz = t => o.noise.has(t.k.toLowerCase()); const Df = D.filter(t => !nz(t)), If = I.filter(t => !nz(t)); if (!Df.length && !If.length) return; }
       // an equation object on one side, typed text on the other
       if (D.length && I.length && (D.some(t => t.atom) || I.some(t => t.atom))) {
@@ -247,7 +255,10 @@ async function compareXml(docxBuf, xmlText, opts) {
   // a paragraph right after a Word table is its footer when the XML keeps the same words in that table's <table-wrap-foot> (a footer without “Note:” or a footer style, e.g. healthcare-4649995 Table 4)
   const xFootW = new Map(); [...X.getElementsByTagName('table-wrap')].forEach(el => { const lab = xFirst(el, 'label'), ft = xFirst(el, 'table-wrap-foot'); if (lab && ft) xFootW.set(xFloatKey(lab.textContent + '.'), new Set(normWords(ft.textContent))); });
   const xFootHas = (key, t) => { const S = xFootW.get(key); const w = normWords(t); if (!S || w.length < 4) return false; let n = 0; w.forEach(x => { if (S.has(x)) n++; }); return n / w.length >= 0.8; };
-  const isCaption = P => { const m = X_CAP.exec(P.text); if (!m) return false; if (/caption/i.test(P.styleName + P.styleId)) return true; if ((P.chain || []).some(xTpl)) return false; return allFmt(P, m.index, m.index + m[0].trim().length, f => f.b) && P.text.length > m[0].length + 3; };
+  const isCaption = P => { const m = X_CAP.exec(P.text); if (!m) return false;
+    // a sentence such as “Figure 5 shows…” in the caption style is running text, not a caption
+    if (!/[.:]/.test(m[0]) && /^\s*[a-z]/.test(P.text.slice(m.index + m[0].length))) return false;
+    if (/caption/i.test(P.styleName + P.styleId)) return true; if ((P.chain || []).some(xTpl)) return false; return allFmt(P, m.index, m.index + m[0].trim().length, f => f.b) && P.text.length > m[0].length + 3; };
   for (let k = 0; k < blocks.length; k++) {
     if (k > refHead && refHead >= 0 && k < refEnd) continue;
     const b = blocks[k]; if (b.kind !== 'p' || k < flowStart) continue;
@@ -276,9 +287,11 @@ async function compareXml(docxBuf, xmlText, opts) {
       for (let j = f.tk + 1; j < blocks.length && blocks[j].kind === 'p' && floatSet.has(blocks[j]) && f.foot.includes(blocks[j].p); j++) floatSet.delete(blocks[j]);
     });
   }
+  // “(a) …” typed under a figure panel: in the XML it is part of the image
+  const isPanelLine = k => { const P = blocks[k].p; if (!/^\s*\(?[a-z]{1,2}\)\s+\S/.test(P.text) || P.text.length > 160 || P.hasMath) return false; let j = k - 1; while (j >= 0 && blocks[j].kind === 'p' && !pNE(blocks[j].p) && !blocks[j].p.drawings.length) j--; return j >= 0 && blocks[j].kind === 'p' && isFigPara(blocks[j].p); };
   const isFigPara = P => !P.text.replace(/[\s￼]/g, '') && P.drawings.length > 0 && !xPOle(P);
-  // a table that only lays out figure panels: images plus labels such as (a), (b) — in the XML these are part of the image
-  const X_PANEL = /^\s*\(?(?:[a-z]{1,2}|[ivx]{1,4}|\d{1,2})\)?[.:]?(?:\s+\S.{0,38})?\s*$/i;
+  // a table that only lays out figure panels: images plus labels such as (a), (b) or “(b) …” — in the XML these are part of the image
+  const X_PANEL = /^\s*\(?(?:[a-z]{1,2}|[ivx]{1,4}|\d{1,2})\)?[.:]?(?:\s+\S.{0,100})?\s*$/i;
   const isFigTable = T => { const cells = T.rows.flat(); if (!cells.some(c => c.paras.some(p => p.drawings && p.drawings.length)) || cells.some(c => c.paras.some(xPOle))) return false; return cells.every(c => c.paras.every(p => !pNE(p) || isFigPara(p) || (!p.hasMath && X_PANEL.test(p.text.replace(/￼/g, ''))))); };
   let figTables = 0;
 
@@ -290,7 +303,7 @@ async function compareXml(docxBuf, xmlText, opts) {
   for (let k = Math.max(0, flowStart); k < Math.min(backStart, flowStart + 60); k++) { const b = blocks[k]; if (floatSet.has(b)) continue; const ps = (b.kind === 'p' ? [b.p] : b.t.paras).filter(pNE); if (ps.length && ps.every(isBoxP)) boxSet.add(b); }
   for (let k = flowStart; k < backStart; k++) {
     const b = blocks[k]; if (floatSet.has(b) || boxSet.has(b)) continue;
-    if (b.kind === 'p') { if (!pNE(b.p) || isFigPara(b.p)) continue; dParas++; xDocStream(b.p, dFlow); }
+    if (b.kind === 'p') { if (!pNE(b.p) || isFigPara(b.p) || isPanelLine(k)) continue; dParas++; xDocStream(b.p, dFlow); }
     else if (isFigTable(b.t)) figTables++;
     else if (xIsEqTable(b.t)) { dEq++; xEqTableStream(b.t, dFlow); }
     else xFlatTableStream(b.t, dFlow);
@@ -372,6 +385,8 @@ async function compareXml(docxBuf, xmlText, opts) {
     const tl = xlineOf(tbl); const nm = f.label.replace(/[.:]\s*$/, '');
     if (dRows !== xRows) push({ kind: 'xtable', P: f.P, s: 0, e: Math.max(1, f.labelEnd), text: f.P.text, sub: 'rows', from: dRows, to: xRows, name: nm, xline: tl });
     if (dCols !== xCols) push({ kind: 'xtable', P: f.P, s: 0, e: Math.max(1, f.labelEnd), text: f.P.text, sub: 'cols', from: dCols, to: xCols, name: nm, xline: tl });
+    // a different number of columns (e.g. a diagonal header cell split in two): cells cannot be paired, so the table text is compared as one run and merges are not reported cell by cell
+    if (dCols !== xCols) { const Dt = [], Xt = []; dO.forEach(o => cellStream(o.paras.concat(o.cont)).forEach(c => Dt.push(c))); xO.forEach(xo => { Xt.push({ blk: true }); xCellStream(xo).forEach(c => Xt.push(c)); }); stat.cells += dO.length; diffStreams(Dt, Xt, { where: 'cell', anchorP: P0, xel: tbl, noPara: true, bag: true }); return; }
     // pair rows: same count → by position; otherwise by content
     const rowKey = (O, r) => O.filter(o => o.r === r).map(o => normWords(o.paras ? o.paras.map(p => p.text).join(' ') : o.el.textContent).join(' ')).join('|');
     const rowMap = new Map();
@@ -434,7 +449,7 @@ async function compareXml(docxBuf, xmlText, opts) {
     auths.forEach((a, k) => {
       if (k) xSynth(k === auths.length - 1 ? ' and ' : ', ', out, C, a);
       const nm = xFirst(a, 'name') || xFirst(a, 'string-name'); const col = xFirst(a, 'collab');
-      if (nm) { const g = xFirst(nm, 'given-names'), s = xFirst(nm, 'surname'); if (g) xStream(g, out, xSt0(C)); if (g && s) xSynth(' ', out, C, nm); if (s) xStream(s, out, xSt0(C)); const sf = xFirst(nm, 'suffix'); if (sf) { xSynth(' ', out, C, nm); xStream(sf, out, xSt0(C)); } }
+      if (nm) { const g = xFirst(nm, 'given-names'), s = xFirst(nm, 'surname'); if (g) xStream(g, out, xSt0(C)); if (g && s) xSynth(' ', out, C, nm); if (s) xStream(s, out, xSt0(C)); const sf = xFirst(nm, 'suffix'); if (sf) { const sft = sf.textContent.trim(); xSynth(dFront.some(P => P.text.includes(', ' + sft)) ? ', ' : ' ', out, C, nm); xStream(sf, out, xSt0(C)); } }
       else if (col) xStream(col, out, xSt0(C));
       const xr = xEls(a, 'xref');
       const CL = { ...C, lab: true };
@@ -459,13 +474,16 @@ async function compareXml(docxBuf, xmlText, opts) {
       xStream(c, out, xSt0());
     }
   } }));
+  // Simple Summary, Highlights, Featured Application: their own <abstract abstract-type="…"> with a <title> (XML guideline 4.2.13)
+  const tAbs = meta ? xEls(meta, 'abstract').filter(a => a.getAttribute('abstract-type') && !/^abstract$/i.test(a.getAttribute('abstract-type'))) : [];
+  tAbs.forEach(a => { const t = xFirst(a, 'title'); fUnits.push({ type: 'tabs', el: a, title: t ? t.textContent.replace(/\s+/g, ' ').trim() : '', titleEl: t, build: out => { for (let c = a.firstChild; c; c = c.nextSibling) if (c !== t) xStream(c, out, xSt0()); } }); });
   const kg = meta ? xEls(meta, 'kwd-group').find(g => !g.getAttribute('kwd-group-type') || /author|keyword/i.test(g.getAttribute('kwd-group-type'))) : null;
   if (kg) fUnits.push({ type: 'kwd', el: kg, hint: /keyword/i, build: out => { xEls(kg, 'kwd').forEach((k, j) => { if (j) xSynth('; ', out, X_CTX0, k); xStream(k, out, xSt0()); }); } });
   // editor and dates (the box beside the abstract)
   const dstr = d => { if (!d) return null; const day = xFirst(d, 'day'), mo = xFirst(d, 'month'), yr = xFirst(d, 'year'); if (!yr) return null; return [day ? String(Number(day.textContent)) : '', mo ? (X_MONTHS[Number(mo.textContent) - 1] || mo.textContent) : '', yr.textContent.trim()].filter(Boolean).join(' '); };
   const metaLines = [];
   const eds = meta ? xDesc(meta, 'contrib').filter(c => c.getAttribute('contrib-type') === 'editor') : [];
-  if (eds.length) { const role = (xFirst(eds[0], 'role') || {}).textContent || 'Academic Editor'; metaLines.push({ label: role.trim().replace(/s$/, '') + (eds.length > 1 ? 's' : ''), el: eds[0], val: eds.map(e => { const n = xFirst(e, 'name'); return n ? [((xFirst(n, 'given-names') || {}).textContent || '').trim(), ((xFirst(n, 'surname') || {}).textContent || '').trim()].filter(Boolean).join(' ') : e.textContent.trim(); }).join(eds.length > 2 ? ', ' : ' and ') }); }
+  if (eds.length) { const role = (xFirst(eds[0], 'role') || {}).textContent || 'Academic Editor'; metaLines.push({ label: role.trim().replace(/s$/, '') + (eds.length > 1 ? 's' : ''), el: eds[0], val: xAndList(eds.map(e => { const n = xFirst(e, 'name'); return n ? [((xFirst(n, 'given-names') || {}).textContent || '').trim(), ((xFirst(n, 'surname') || {}).textContent || '').trim(), ((xFirst(n, 'suffix') || {}).textContent || '').trim()].filter(Boolean).join(' ') : e.textContent.trim(); })) }); }
   const hist = meta ? xFirst(meta, 'history') : null;
   if (hist) {
     const ds = t => xEls(hist, 'date').filter(d => d.getAttribute('date-type') === t);
@@ -477,15 +495,30 @@ async function compareXml(docxBuf, xmlText, opts) {
   const fset = w => new Set(normWords(w));
   const jac = (a, b) => { if (!a.size || !b.size) return 0; let n = 0; a.forEach(x => { if (b.has(x)) n++; }); return n / (a.size + b.size - n); };
   const dFrontWords = dFront.map(P => fset(P.text));
+  let absRange = null;
   let absParas = dFront.filter(P => /abstract/i.test(P.styleName + P.styleId) && !/^\s*abstract\s*:?\s*$/i.test(P.text));
   // the abstract runs from its first heading or abstract-styled paragraph up to “Keywords:”: highlights (questions and bullets) and abstract text typed in another style belong to it, the editor/dates box beside it does not
   {
-    const a0 = dFront.findIndex(P => /abstract/i.test(P.styleName + P.styleId) || /^\s*(Highlights|Abstract)\s*(:|$)/i.test(P.text));
+    const a0 = dFront.findIndex(P => /abstract/i.test(P.styleName + P.styleId) || /^\s*(Highlights|Abstract|Simple Summary|Featured Application)\s*(:|$)/i.test(P.text));
     const a1 = a0 < 0 ? -1 : dFront.findIndex((P, k) => k > a0 && /^\s*Key\s*words?\s*:/i.test(P.text));
+    if (a1 > a0) absRange = dFront.slice(a0, a1);
     if (a1 > a0) absParas = dFront.slice(a0, a1).filter(P => !/^(Citation|Copyright|Publisher’s Note|Received|Revised|Accepted|Published|Academic Editors?)\s*:/i.test(P.text.trim()) && !/^\s*abstract\s*:?\s*$/i.test(P.text) && !/^[\s\-–—_]*$/.test(P.text));
   }
+  // the Word paragraphs under “Simple Summary” / “Highlights” / “Featured Application”, up to the abstract itself
+  const tSegs = [];
+  { const TT = /^\s*(Simple Summary|Highlights|Featured Application|Graphical Abstract)\s*:?\s*$/i; let cur = null; const rest = [];
+    const inSeg = new Set();
+    (absRange || absParas).forEach(P => { if (TT.test(P.text)) { cur = { title: P.text.replace(/\s*:?\s*$/, '').trim(), P, paras: [] }; tSegs.push(cur); inSeg.add(P); return; } if (/^\s*Abstract\b/i.test(P.text)) cur = null; if (cur && absParas.includes(P)) { cur.paras.push(P); inSeg.add(P); } });
+    if (tSegs.length && tAbs.length) absParas = absParas.filter(P => !inSeg.has(P)); else tSegs.length = 0; }
   fUnits.forEach(u => {
     const out = []; u.build(out);
+    if (u.type === 'tabs') {
+      const g = tSegs.find(g => !g.used && g.title.toLowerCase() === u.title.toLowerCase()) || tSegs.find(g => !g.used);
+      if (!g) return; g.used = true; used.add(g.P); g.paras.forEach(P => used.add(P));
+      if (u.title && g.title.toLowerCase() !== u.title.toLowerCase()) push({ kind: 'xchg', P: g.P, s: 0, e: Math.max(1, g.P.text.length), text: g.P.text, from: g.title, to: u.title, xline: xlineOf(u.titleEl || u.el), where: 'abstract' });
+      const Ds = []; g.paras.forEach(P => xDocStream(P, Ds, { label: false }));
+      diffStreams(Ds, out, { where: 'abstract', xel: u.el, anchorP: g.P }); return;
+    }
     if (u.type === 'abstract' && absParas.length) {
       const Ds = []; absParas.forEach(P => { used.add(P); const m = /^\s*Abstract\s*:\s*/i.exec(P.text); xDocStream(P, Ds, { from: m ? m[0].length : 0, label: false }); });
       diffStreams(Ds, out, { where: 'abstract', xel: u.el }); return;
@@ -573,6 +606,8 @@ async function compareXml(docxBuf, xmlText, opts) {
         const ctx = { ...st.ctx, refIt: REF_IT.test(ln) || st.ctx.refIt, free: st.ctx.free || (!mixed && /^(comment|std|date-in-citation|uri|ext-link|isbn|issn|annotation|series|access-date)$/.test(ln)) };
         // MDPI shows <pub-id pub-id-type="arxiv">2303.11366</pub-id> as “arXiv:2303.11366”
         if (!mixed && ln === 'pub-id' && /^arxiv$/i.test(c.getAttribute('pub-id-type') || '') && !/^\s*arxiv/i.test(c.textContent)) xSynth('arXiv:', out, ctx, c);
+        // …and <pub-id pub-id-type="pmid">35182472</pub-id> as “PMID: 35182472” (likewise PMCID)
+        if (!mixed && ln === 'pub-id' && /^(pmid|pmcid)$/i.test(c.getAttribute('pub-id-type') || '') && !/^\s*pmc?id\s*:/i.test(c.textContent)) xSynth(c.getAttribute('pub-id-type').toUpperCase() + ': ', out, ctx, c);
         // …and <isbn>978-3-030-10686-7</isbn> as “ISBN 978-3-030-10686-7” (likewise ISSN)
         if (!mixed && (ln === 'isbn' || ln === 'issn') && !/^\s*is[bs]n/i.test(c.textContent)) xSynth(ln.toUpperCase() + ' ', out, ctx, c);
         // …and <volume>1</volume> in a book (<element-citation publication-type="book">) as “Volume 1”
@@ -584,7 +619,10 @@ async function compareXml(docxBuf, xmlText, opts) {
     walk(c0, xSt0({ ref: true }));
     return !mixed;
   };
-  const doiOf = s => { const m = (s || '').match(/10\.\d{4,9}\/(?:[^\s<>"]|<\d[^\s<>"]*>)+/); return m ? m[0].replace(/[.,;)\]]+$/, '') : null; };
+  const doiOf = s => { const m = (s || '').match(/10\.\d{4,9}\/(?:[^\s<>"]|<\d[^\s<>"]*>)+/); if (!m) return null; let d = m[0];
+    // trailing punctuation is not part of the DOI, but a closing bracket is when the DOI opened it: 10.1061/(ASCE)0899-1561(2005)17:1(72)
+    for (;;) { const t = d.replace(/[.,;]+$/, ''); const c = t.slice(-1); if ((c === ')' || c === ']') && (t.split(c === ')' ? '(' : '[').length - 1) >= (t.split(c).length - 1)) { d = t; break; } if (c === ')' || c === ']') { d = t.slice(0, -1); continue; } d = t; break; }
+    return d; };
   // pair references by their number, otherwise by position
   const xByNum = new Map(); xRefList.forEach(r => { const n = xRefNum(r); if (n != null && !xByNum.has(n)) xByNum.set(n, r); });
   const usedR = new Set();
@@ -628,7 +666,7 @@ async function compareXml(docxBuf, xmlText, opts) {
     const dd = dd0, xd = ((xPub || {}).textContent || doiOf(r.textContent) || '').trim();
     if (dd && xd && dd.toLowerCase() !== xd.trim().toLowerCase()) { const s = P.text.indexOf(dd); push({ kind: 'xchg', P, s: Math.max(0, s), e: Math.max(1, s + dd.length), text: P.text, from: dd, to: xd.trim(), xline: xlineOf(r), where: 'ref', doi: true }); }
     else if (dd && !xd) { const s = P.text.indexOf(dd); push({ kind: 'xmiss', P, s: Math.max(0, s), e: Math.max(1, s + dd.length), text: P.text, from: dd, xline: xlineOf(r), where: 'ref', doi: true }); }
-    else if (!dd && xd && xPub) { const e = Math.max(1, P.text.replace(/\s+$/, '').length); push({ kind: 'xadd', P, s: Math.max(0, e - 1), e, text: P.text, from: '', to: xd, xline: xlineOf(xPub), where: 'ref', doi: true }); }
+    // a DOI the XML adds to a reference that has none in Word is normal tagging work: not reported (Both, 2026-11-28)
   });
   xRefList.forEach(r => { if (usedR.has(r)) return; const P0 = dRefs[dRefs.length - 1] || (blocks[refHead] && blocks[refHead].p); if (P0) push({ kind: 'xrefadd', P: P0, s: 0, e: Math.max(1, Math.min(P0.text.length, 12)), text: P0.text, from: String(xRefNum(r) ?? ''), to: clip(r.textContent), xline: xlineOf(r) }); });
 
@@ -675,13 +713,17 @@ async function compareXml(docxBuf, xmlText, opts) {
   // “Figure 2”, “Table 3”, “Section 2.1”, “Appendix A” typed as plain text instead of an <xref>
   const ULX = /\b(Figures?|Tables?|Sections?|Schemes?|Charts?|Boxes|Box|Appendix|Appendices)\s+((?:[A-Z]?\d+)(?:\.\d+)*|[A-Z](?![\w-]))/g; // a letter alone only after Appendix
   const skipUL = e => { for (let a = e; a && a.nodeType === 1; a = a.parentNode) { if (a.namespaceURI === MMLNS || /^(xref|label|title|ext-link|uri|ref-list|ref|object-id|supplementary-material|front|tex-math|alt-text|graphic)$/.test(a.localName)) return true; } return false; };
+  const ulTargets = new Set(); allEls.forEach(e => { if (!/^(fig|table-wrap|sec|app|boxed-text)$/.test(e.localName)) return; const k = xKey(labelOf(e)); if (k) ulTargets.add(k.toUpperCase()); });
   let nUL = 0;
   [body, back].forEach(root => {
     if (!root) return; const w = X.createTreeWalker(root, 4); let n;
     while ((n = w.nextNode()) && nUL < 40) {
       const sv = n.nodeValue; if (!/(Figure|Table|Section|Scheme|Chart|Box|Appendi)/.test(sv) || skipUL(n.parentNode)) continue;
       let m; ULX.lastIndex = 0;
-      while ((m = ULX.exec(sv)) !== null) { if (/^S\d/.test(m[2]) || (/^[A-Z]$/.test(m[2]) && !/^Append/.test(m[1])) || /^\s*(of|in)\s/.test(sv.slice(m.index + m[0].length))) continue; nUL++; sPush(n.parentNode, { kind: 'xlink', sub: 'unlinked', from: m[0], check: true }, m[0].length, m[0]); }
+      while ((m = ULX.exec(sv)) !== null) { const nx = sv.slice(m.index + m[0].length);
+        // “Table 2A”, “Table 2B-1” or “Appendix O” of another document (CLSI, EFSA): not a part of this article
+        if (/^[A-Za-z]|^-\d/.test(nx) || !ulTargets.has(m[2].toUpperCase())) continue;
+        if (/^S\d/.test(m[2]) || (/^[A-Z]$/.test(m[2]) && !/^Append/.test(m[1])) || /^\s*(of|in)\s/.test(sv.slice(m.index + m[0].length))) continue; nUL++; sPush(n.parentNode, { kind: 'xlink', sub: 'unlinked', from: m[0], check: true }, m[0].length, m[0]); }
     }
   });
   // equations: display style and ids
@@ -758,17 +800,9 @@ async function compareXml(docxBuf, xmlText, opts) {
     if (hn !== tn) sPush(l, { kind: 'xstruct', sub: 'extlink', from: t, to: href, xline: xlineOf(l) }, t.length, t);
   });
   allEls.filter(e => e.localName === 'email').forEach(m => { const t = m.textContent.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)) sPush(m, { kind: 'xstruct', sub: 'email', from: t, xline: xlineOf(m) }, t.length, t); });
-  // a group or organisation written as a person (<name><surname>STROBE Initiative</surname></name>, no <given-names>) belongs in <collab>
-  const X_ORG = /\b(Initiative|Group|Organi[sz]ation|Association|Society|Committee|Council|Agency|Institute|Institution|Department|Ministry|Office|Foundation|Consortium|Network|Cent(?:er|re)|Collaborat(?:ion|ive|ors)|Board|Commission|Panel|Team|Task Force|Working Party|Union|University|Bureau|Service|Company|Corporation|Federation|Alliance|Program(?:me)?|Project|Authority|Administration|Registry|Trust|Investigators|Inc|Ltd|LLC|GmbH|Co)\b\.?/;
-  allEls.filter(e => e.localName === 'name' && e.closest && e.closest('ref')).forEach(nm => {
-    const sn = xFirst(nm, 'surname'), gn = xFirst(nm, 'given-names');
-    if (!sn || (gn && gn.textContent.trim())) return;
-    const t = sn.textContent.replace(/\s+/g, ' ').trim();
-    if (!t) return;
-    // an organisation word, or an acronym of two letters or more (WHO, STROBE): a group, so <collab>; any other surname-only name is shown to check (Both, 2026-11-20), as a person known by one name may stay
-    if (X_ORG.test(t) || /(?:^|\s)[A-Z][A-Z0-9&-]+(?=\s|$)/.test(t)) sPush(nm, { kind: 'xstruct', sub: 'collab', from: t, xline: xlineOf(nm) }, t.length, t);
-    else sPush(nm, { kind: 'xstruct', sub: 'surnameonly', from: t, xline: xlineOf(nm), check: true }, t.length, t);
-  });
+  // names with only a <surname> (no <given-names>): its own check, “Surname-only names” (Both, 2026-11-28).
+  // A person known by one name is tagged this way (XML guideline 4.2.3); a group or organisation belongs in <collab> (XML guideline 6.6 e)
+  xSurnameOnly(X).forEach(n => sPush(n.el, { kind: 'xsurname', sub: n.org ? 'collab' : 'one', from: n.text, where: n.where, xline: xlineOf(n.el), check: !n.org }, n.text.length, n.text));
   // funding: award numbers and funders listed in <award-group> appear in the Funding text
   const fgp = meta ? xFirst(meta, 'funding-group') : null;
   if (fgp) {
@@ -811,7 +845,8 @@ async function compareXml(docxBuf, xmlText, opts) {
     switch (it.kind) {
       case 'xmiss': return W0 + (it.doi ? tx(`DOI นี้ไม่มีใน XML: “${it.from}”`, `This DOI is missing from the XML: “${it.from}”`) : tx(`ข้อความนี้ไม่มีในไฟล์ XML: “${it.from}”`, `This text is missing from the XML: “${it.from}”`));
       case 'xpara': return W0 + tx('ย่อหน้านี้ไม่มีในไฟล์ XML', 'This paragraph is missing from the XML');
-      case 'xadd': return W0 + (it.doi ? tx(`ไฟล์ XML มี DOI ที่ไม่มีใน Word: “${it.to}”`, `The XML has a DOI that is not in Word: “${it.to}”`) : it.from ? tx(`ไฟล์ XML มีข้อความเกิน${it.after ? 'หลัง' : 'ก่อน'}คำนี้: “${it.to}”`, `The XML has extra text ${it.after ? 'after' : 'before'} this word: “${it.to}”`) : tx(`ไฟล์ XML มีข้อความที่ไม่มีใน Word: “${it.to}”`, `The XML has text that is not in Word: “${it.to}”`));
+      case 'xadd':
+        return W0 + (it.doi ? tx(`ไฟล์ XML มี DOI ที่ไม่มีใน Word: “${it.to}”`, `The XML has a DOI that is not in Word: “${it.to}”`) : it.from ? tx(`ไฟล์ XML มีข้อความเกิน${it.after ? 'หลัง' : 'ก่อน'}คำนี้: “${it.to}”`, `The XML has extra text ${it.after ? 'after' : 'before'} this word: “${it.to}”`) : tx(`ไฟล์ XML มีข้อความที่ไม่มีใน Word: “${it.to}”`, `The XML has text that is not in Word: “${it.to}”`));
       case 'xchg': return W0 + (it.doi ? tx(`DOI ไม่ตรง: Word “${it.from}” → XML “${it.to}”`, `DOI differs: Word “${it.from}” → XML “${it.to}”`) : tx(`ข้อความไม่ตรง: Word “${it.from}” → XML “${it.to}”`, `Text differs: Word “${it.from}” → XML “${it.to}”`) + (String(it.from).length <= 12 && String(it.to).length <= 12 ? symHint(it.from, it.to) : ''));
       case 'xmove': return W0 + tx(`ข้อความนี้อยู่คนละตำแหน่งในไฟล์ XML (บรรทัด ${it.to})`, `This text sits in a different place in the XML (line ${it.to})`);
       case 'xspace': return W0 + tx(`ช่องว่างไม่ตรง: Word “${it.from}” → XML “${it.to}”`, `Spacing differs: Word “${it.from}” → XML “${it.to}”`);
@@ -914,14 +949,15 @@ async function compareXml(docxBuf, xmlText, opts) {
           case 'graphicid': return tx(`${it.from}: ไฟล์รูป “${it.to}” ไม่ได้ขึ้นต้นด้วยรหัสบทความนี้ (${it.want})`, `${it.from}: the image file “${it.to}” does not start with this article's id (${it.want})`);
           case 'extlink': return tx(`ลิงก์ใน XML แสดง “${it.from}” แต่ชี้ไปที่ “${it.to}”`, `A link in the XML shows “${it.from}” but points to “${it.to}”`);
           case 'email': return tx(`อีเมล “${it.from}” ใน XML รูปแบบไม่ถูกต้อง`, `The email “${it.from}” in the XML is not a valid address`);
-          case 'collab': return tx(`อ้างอิง: “${it.from}” อยู่ใน <name><surname> โดยไม่มี <given-names> จึงถูกอ่านเป็นชื่อคน ชื่อองค์กรหรือกลุ่มให้ใช้ <collab> → <collab>${it.from}</collab>`, `Reference: “${it.from}” is in <name><surname> with no <given-names>, so it reads as a person. A group or organisation name goes in <collab> → <collab>${it.from}</collab>`);
-          case 'surnameonly': return tx(`อ้างอิง: “${it.from}” มีแค่ <surname> ไม่มี <given-names> ถ้าเป็นชื่อองค์กร บริษัท หรือกลุ่ม ให้เปลี่ยนเป็น <collab>${it.from}</collab> ถ้าเป็นคนที่มีชื่อเดียวใช้แบบเดิมได้`, `Reference: “${it.from}” has only a <surname>, no <given-names>. If it is a company, group or organisation, use <collab>${it.from}</collab>; a person known by one name can stay as it is`);
           case 'award': return tx(`Funding: เลขทุน “${it.from}” ใน <award-id> ไม่มีในข้อความ Funding`, `Funding: the award number “${it.from}” in <award-id> is not in the Funding text`);
           case 'funder': return tx(`Funding: ผู้ให้ทุน “${it.from}” ใน <funding-source> ไม่มีในข้อความ Funding`, `Funding: the funder “${it.from}” in <funding-source> is not in the Funding text`);
           case 'char': return tx(`XML มีอักขระที่แสดงเป็นกล่องหรือมองไม่เห็น (${it.from}) ใน “${it.to}”`, `The XML has characters that show as boxes or nothing (${it.from}) in “${it.to}”`);
         }
         return it.sub;
       }
+      case 'xsurname': { const W = it.where === 'ref' ? 'Reference' : it.where === 'editor' ? 'Academic editor' : 'Author';
+        return it.sub === 'collab' ? tx(`${W}: “${it.from}” อยู่ใน <name><surname> แต่เป็นชื่อกลุ่มหรือองค์กร ให้ใช้ <collab>${it.from}</collab>`, `${W}: “${it.from}” is in <name><surname> but is a group or organisation name → use <collab>${it.from}</collab>`)
+          : tx(`${W}: “${it.from}” มีแค่ <surname> ไม่มี <given-names> ถูกถ้าเป็นคนที่มีชื่อคำเดียว ถ้าเป็นบริษัท กลุ่ม หรือองค์กร ให้ใช้ <collab>`, `${W}: “${it.from}” has only a <surname>, no <given-names>. This is right for a person known by one name; a company, group or organisation goes in <collab>${it.from}</collab>`); }
       case 'xrefmiss': return tx(`รายการอ้างอิงที่ ${it.from} ไม่มีในไฟล์ XML`, `Reference ${it.from} is missing from the XML`);
       case 'xrefadd': return tx(`ไฟล์ XML มีรายการอ้างอิงเกิน (ลำดับที่ ${it.from}): “${it.to}”`, `The XML has an extra reference (no. ${it.from}): “${it.to}”`);
       case 'xrefmove': return tx(`อ้างอิง: ลำดับไม่ตรง — “${it.from}” ใน Word อยู่${it.wAfter ? `หลัง “${it.wAfter}”` : 'ต้นรายการ'} แต่ใน XML อยู่${it.xAfter ? `หลัง “${it.xAfter}”` : 'ต้นรายการ'}`, `Reference: order differs — “${it.from}” comes ${it.wAfter ? `after “${it.wAfter}”` : 'first'} in Word but ${it.xAfter ? `after “${it.xAfter}”` : 'first'} in the XML`);

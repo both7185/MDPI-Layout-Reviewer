@@ -1,6 +1,6 @@
 # MDPI Layout Reviewer
 
-A single web page that checks a Word manuscript (`.docx`) against *The MDPI Layout Style Guide* (11th ed.) and writes the findings back into the file as Word comments. It can also compare two files: Original ↔ Done (main text or references) and JATS XML ↔ Word.
+A single web page that checks a Word manuscript (`.docx`) against *The MDPI Layout Style Guide* (11th ed.) and writes the findings back into the file as Word comments, or checks one JATS XML file (`.xml`) against the MDPI XML guideline and lists the findings by line. It can also compare two files: Original ↔ Done (main text or references) and JATS XML ↔ Word.
 
 Everything runs in the browser. No file is uploaded anywhere.
 
@@ -39,6 +39,7 @@ All scripts are plain browser JavaScript (no modules). The engine files share on
 | `src/checks/run-check.js` | `runCheck`: every check, in numbered sections (page setup, paragraph roles, formats, runs, front matter, headings, references, text rules, figures/tables, back matter, cross-references, acronyms) |
 | `src/checks/references/reference-constants.js` | US city → state, fixed journal abbreviations |
 | `src/checks/references/journal-abbrev.js` | Journal abbreviation check (ISO 4 / LTWA) |
+| `src/checks/xml/xml-check.js` | `checkXml`: one JATS XML file against the MDPI XML guideline (front, body, back, references), findings with line numbers |
 | **Compare tab** | |
 | `src/compare/docx/normalize.js` | Text normalising, tokens and package loading shared by both compare modes |
 | `src/compare/docx/compare-docx.js` | `compareDocx`: Original ↔ Done, main text or references |
@@ -48,7 +49,7 @@ All scripts are plain browser JavaScript (no modules). The engine files share on
 | `src/compare/xml/compare-xml.js` | `compareXml`: XML ↔ Word |
 | **Page** | |
 | `src/ui/shared.js` | Display helpers used by both tabs |
-| `src/ui/check-tab.js` | Check tab: file input, results list, download |
+| `src/ui/check-tab.js` | Check tab: Word manuscript or XML file, results list, download (Word file or .txt report) |
 | `src/ui/compare-tab.js` | Compare tab |
 | **Third-party code and data** | |
 | `src/vendor/jszip.min.js` | [JSZip](https://stuk.github.io/jszip/) 3.10.1 (MIT or GPLv3), reads and writes `.docx` |
@@ -73,7 +74,8 @@ node scripts/regress.mjs --manifest ../test-files/jobs.json --baseline ../releas
   { "type": "check", "file": "paper-fc.docx" },
   { "type": "xml",   "word": "paper-fc.docx", "xml": "paper.xml" },
   { "type": "main",  "orig": "paper-ori.docx", "done": "paper-done.docx" },
-  { "type": "ref",   "orig": "refs-ori.docx", "done": "refs-done.docx" }
+  { "type": "ref",   "orig": "refs-ori.docx", "done": "refs-done.docx" },
+  { "type": "xmlcheck", "xml": "paper.xml" }
 ] }
 ```
 

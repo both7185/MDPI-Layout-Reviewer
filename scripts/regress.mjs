@@ -9,7 +9,8 @@
 //       { "type": "check", "file": "paper.docx" },
 //       { "type": "xml",   "word": "paper-fc.docx", "xml": "paper.xml" },
 //       { "type": "main",  "orig": "paper-ori.docx", "done": "paper-done.docx" },
-//       { "type": "ref",   "orig": "refs-ori.docx",  "done": "refs-done.docx" } ] }
+//       { "type": "ref",   "orig": "refs-ori.docx",  "done": "refs-done.docx" },
+//       { "type": "xmlcheck", "xml": "paper.xml" } ] }      ← Layout check of one XML file
 // Without --baseline, the candidate's results are written to --out (default regress-out.json)
 // so they can be compared later with --expect <that file>.
 // Needs Playwright with Chromium (`npm install` then `npx playwright install chromium`).
@@ -53,6 +54,7 @@ async function runAll(htmlPath) {
       try {
         let res;
         if (type === 'check') res = await processDocx(await get('file'), { lang: 'en', parts: undefined, compact: false, includeCheck: true, author: 'MDPI Layout Checker' });
+        else if (type === 'xmlcheck') res = checkXml(await get('xml', true), { lang: 'en' });
         else if (type === 'xml') res = await compareXml(await get('word'), await get('xml', true), { lang: 'en' });
         else res = await compareDocx(await get('orig'), await get('done'), { lang: 'en', mode: type });
         const r = { ...res };
