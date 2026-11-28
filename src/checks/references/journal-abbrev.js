@@ -135,8 +135,8 @@ function checkJournalAbbrev(jnRaw) {
   const issues = [];
   if (!jn) return { issues };
   if (JOURNAL_FIXED_ABBR.has(jn)) return { issues };
-  if (JOURNAL_FIXED[jn]) return { expected: JOURNAL_FIXED[jn], issues: [{ sev: 'error', th: `ชื่อวารสารยังไม่ได้ย่อ: “${jn}” → “${JOURNAL_FIXED[jn]}”`, en: `Journal name is not abbreviated: “${jn}” → “${JOURNAL_FIXED[jn]}”` }] };
-  if (/[,:;?]/.test(jn)) issues.push({ sev: 'error', th: 'ชื่อย่อวารสารต้องตัดเครื่องหมาย , : ; ? ออก (เก็บ - – — ไว้)', en: 'Remove commas, colons, semicolons and question marks from the abbreviated journal name (keep hyphens and dashes)' });
+  if (JOURNAL_FIXED[jn]) return { expected: JOURNAL_FIXED[jn], issues: [{ sev: 'error', th: `ชื่อวารสารยังไม่ได้ย่อ: “${jn}” → “${JOURNAL_FIXED[jn]}”`, en: `Journal abbreviation: “${jn}” → “${JOURNAL_FIXED[jn]}”` }] };
+  if (/[,:;?]/.test(jn)) issues.push({ sev: 'error', th: 'ชื่อย่อวารสารต้องตัดเครื่องหมาย , : ; ? ออก (เก็บ - – — ไว้)', en: 'Remove , : ; ? from the journal abbreviation (keep - –)' });
   const clean = jn.replace(/[,:;?]/g, '').replace(/\s+/g, ' ').trim();
   const toks = clean.split(' ');
   const hasDot = /\.(\s|$)/.test(clean);
@@ -144,7 +144,7 @@ function checkJournalAbbrev(jnRaw) {
   if (toks.length === 1) {
     if (/\.$/.test(clean) && !/^[A-Z]\.$/.test(clean)) {
       const cands = oneWordByAbbr().get(clean.toLowerCase()) || [];
-      issues.push({ sev: cands.length ? 'error' : 'check', th: `ชื่อวารสารที่มีคำเดียวห้ามย่อ: “${jn}”${cands.length ? ` → “${cands.join('” หรือ “')}”` : ' — ให้ใช้ชื่อเต็ม (ถ้าชื่อวารสารจริงมีคำเดียว)'}`, en: `Single-word journal names are not abbreviated: “${jn}”${cands.length ? ` → “${cands.join('” or “')}”` : ' — use the full name (if the journal title is one word)'}`, expected: cands[0] });
+      issues.push({ sev: cands.length ? 'error' : 'check', th: `ชื่อวารสารที่มีคำเดียวห้ามย่อ: “${jn}”${cands.length ? ` → “${cands.join('” หรือ “')}”` : ' — ให้ใช้ชื่อเต็ม (ถ้าชื่อวารสารจริงมีคำเดียว)'}`, en: `${cands.length ? 'Write in full' : 'Check: one-word journal, write in full'}: “${jn}”${cands.length ? ` → “${cands.join('” or “')}”` : ''}`, expected: cands[0] });
     }
     return { expected: issues[0] && issues[0].expected, issues };
   }
@@ -155,28 +155,28 @@ function checkJournalAbbrev(jnRaw) {
     const dotted = clean.split(' ').map(w => dotCand(w) ? w + '.' : w).join(' ');
     if (dotted !== clean && /\.(\s|$)/.test(dotted)) {
       const r2 = checkJournalAbbrev(dotted); const exp2 = (r2 && r2.expected) || dotted;
-      issues.push({ sev: 'error', th: `ชื่อย่อวารสารต้องมีจุดหลังคำย่อ: “${clean}” → “${exp2}”`, en: `Abbreviated journal words need a period: “${clean}” → “${exp2}”` });
+      issues.push({ sev: 'error', th: `ชื่อย่อวารสารต้องมีจุดหลังคำย่อ: “${clean}” → “${exp2}”`, en: `Journal abbreviation: “${clean}” → “${exp2}”` });
       return { expected: exp2, issues };
     }
     const keepEp = x => { if (!x) return x; let r = x; clean.split(' ').filter(w => EPONYM_RE.test(w)).forEach(w => { r = r.split(' ').map(y => /\.$/.test(y) && w.startsWith(y.slice(0, -1)) && y.length < w.length ? w : y).join(' '); }); return r; };
     const exp = keepEp(abbrevTitle(clean));
     const exp16 = keepEp(abbrevTitle16(clean));
     const alt = exp16 && exp16 !== exp ? exp16 : null;
-    if (exp.replace(/\s+/g, ' ') !== clean && (!alt || alt !== clean)) issues.push({ sev: 'error', th: `ชื่อวารสารยังไม่ได้ย่อตาม ISO 4: “${clean}” → “${exp}”${alt ? ` (LTWA 2024) หรือ “${alt}” (LTWA 2016)` : ''}`, en: `Journal name is not abbreviated per ISO 4: “${clean}” → “${exp}”${alt ? ` (LTWA 2024) or “${alt}” (LTWA 2016)` : ''}` });
+    if (exp.replace(/\s+/g, ' ') !== clean && (!alt || alt !== clean)) issues.push({ sev: 'error', th: `ชื่อวารสารยังไม่ได้ย่อตาม ISO 4: “${clean}” → “${exp}”${alt ? ` (LTWA 2024) หรือ “${alt}” (LTWA 2016)` : ''}`, en: `Journal abbreviation: “${clean}” → “${exp}”${alt ? ` (LTWA 2024) or “${alt}” (LTWA 2016)` : ''}` });
     return { expected: exp, issues };
   }
   // already (partly) abbreviated: check word by word
   const exp = []; const det = [];
   toks.forEach((t, ix) => {
     if (/^[A-Z]$/.test(t) && ix > 0) { exp.push(t); return; } // section letter, e.g., J. Chromatogr. A
-    if (JOURNAL_SHORT.test(t) && ix > 0) { det.push({ sev: 'error', th: `ตัดคำ “${t}” ออก`, en: `omit “${t}”` }); return; }
-    if (ix === 0 && /^The$/i.test(t)) { det.push({ sev: 'error', th: 'ตัด “The” ออก', en: 'omit “The”' }); return; }
+    if (JOURNAL_SHORT.test(t) && ix > 0) { det.push({ sev: 'error', th: `ตัดคำ “${t}” ออก`, en: `remove “${t}”` }); return; }
+    if (ix === 0 && /^The$/i.test(t)) { det.push({ sev: 'error', th: 'ตัด “The” ออก', en: 'remove “The”' }); return; }
     if (/\.$/.test(t)) {
       const stem = t.slice(0, -1);
       if (/^[A-Z]$/.test(stem) || /\./.test(stem) || validAbbrevToken(t)) { exp.push(t); return; }
-      if (ltwa16() && _ltwaRepl16.has(t.toLowerCase())) { det.push({ sev: 'check', th: `“${t}” มีใน LTWA 2016 แต่ไม่มีในฉบับ 2024`, en: `“${t}” is in LTWA 2016 but not in the 2024 edition` }); exp.push(t); return; }
+      if (ltwa16() && _ltwaRepl16.has(t.toLowerCase())) { det.push({ sev: 'check', th: `“${t}” มีใน LTWA 2016 แต่ไม่มีในฉบับ 2024`, en: `“${t}” only in LTWA 2016` }); exp.push(t); return; }
       const sug = ltwaSuggest(stem);
-      det.push({ sev: 'check', th: `“${t}” ไม่ใช่ตัวย่อใน LTWA${sug.length ? ` — อาจเป็น ${sug.map(x => `“${x}”`).join(' / ')}` : ''}`, en: `“${t}” is not an LTWA abbreviation${sug.length ? ` — perhaps ${sug.map(x => `“${x}”`).join(' / ')}` : ''}` });
+      det.push({ sev: 'check', th: `“${t}” ไม่ใช่ตัวย่อใน LTWA${sug.length ? ` — อาจเป็น ${sug.map(x => `“${x}”`).join(' / ')}` : ''}`, en: `“${t}” not in LTWA${sug.length ? `, maybe ${sug.map(x => `“${x}”`).join(' / ')}` : ''}` });
       exp.push(t); return;
     }
     if (/^[\p{Lu}\d]+$/u.test(t) && t.length <= 4) { exp.push(t); return; } // acronyms, section letters, numbers
@@ -189,7 +189,7 @@ function checkJournalAbbrev(jnRaw) {
   const expected = exp.join(' ');
   if (det.length) {
     const sev = det.some(d => d.sev === 'error') ? 'error' : 'check';
-    issues.push({ sev, th: `${sev === 'error' ? 'ชื่อย่อวารสารไม่ถูกต้องตาม ISO 4' : 'ชื่อย่อวารสารควรตรวจสอบ'}: “${jn}”${sev === 'error' ? ` → “${expected}”` : ''} (${det.map(d => d.th).join('; ')})`, en: `${sev === 'error' ? 'Journal abbreviation is not correct per ISO 4' : 'Please check the journal abbreviation'}: “${jn}”${sev === 'error' ? ` → “${expected}”` : ''} (${det.map(d => d.en).join('; ')})` });
+    issues.push({ sev, th: `${sev === 'error' ? 'ชื่อย่อวารสารไม่ถูกต้องตาม ISO 4' : 'ชื่อย่อวารสารควรตรวจสอบ'}: “${jn}”${sev === 'error' ? ` → “${expected}”` : ''} (${det.map(d => d.th).join('; ')})`, en: sev === 'error' ? `Journal abbreviation: “${jn}” → “${expected}”${det.some(d => d.sev === 'check') ? ` (${det.filter(d => d.sev === 'check').map(d => d.en).join('; ')})` : ''}` : `Check: journal abbreviation “${jn}” (${det.map(d => d.en).join('; ')})` });
   }
   return { expected, issues };
 }

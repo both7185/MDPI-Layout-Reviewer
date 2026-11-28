@@ -16,7 +16,7 @@
     $('file').setAttribute('accept', x ? '.xml,application/xml,text/xml' : '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     $('k-parts').hidden = x; $('k-xml').hidden = !x;
     $('run').textContent = x ? 'Check the XML file' : 'Check and create the comment file';
-    $('k-note').innerHTML = x ? '<b>Please double-check.</b> The list shows possible issues only. The checker can be wrong or miss things, so check each one in the XML (the line number is given) before you change the file. The XML file itself is not changed.' : '<b>Please double-check.</b> The comments show possible issues only. The checker can be wrong or miss things, so check each one yourself before you change the file. Comments already in the file are replaced by the new ones from “MDPI Layout Checker”.';
+    $('k-note').innerHTML = x ? '<b>Double-check each item.</b> These are possible issues only; the checker can be wrong or miss things. Check each one in the XML at the line given. The XML file is not changed.' : '<b>Double-check each comment.</b> These are possible issues only; the checker can be wrong or miss things. Old “MDPI Layout Checker” comments in the file are replaced.';
     if(file && (x ? !/\.xml$/i.test(file.name) : !/\.docx$/i.test(file.name))){ file = null; $('fname').textContent = ''; }
     $('run').disabled = !file;
   }
@@ -27,7 +27,7 @@
     // the file type picks the mode: .xml → XML file check, .docx → Word manuscript check
     if(/\.xml$/i.test(f.name)){ if(kmode()!=='xml'){ $('kmode-xml').checked = true; setKMode(); } }
     else if(/\.docx$/i.test(f.name)){ if(kmode()!=='docx'){ $('kmode-docx').checked = true; setKMode(); } }
-    else { setStatus('Only .docx and .xml files are supported. For a .doc file, open it in Word and use Save As .docx first.', true); return; }
+    else { setStatus('Only .docx and .xml files. For a .doc file, open it in Word and Save As .docx.', true); return; }
     file = f; $('fname').textContent = f.name + ' · ' + Math.round(f.size/1024).toLocaleString('en-US') + ' KB';
     $('run').disabled = false; setStatus('');
   }
@@ -44,8 +44,8 @@
   $('run').addEventListener('click', async ()=>{
     if(!file) return;
     const isXml = /\.xml$/i.test(file.name);
-    if(!isXml && typeof JSZip === 'undefined'){ setStatus('The file-reading library did not load. Try reloading the page.', true); return; }
-    $('run').disabled = true; $('run').classList.add('busy'); setStatus(isXml ? 'Reading and checking the XML…' : 'Reading and checking the document…');
+    if(!isXml && typeof JSZip === 'undefined'){ setStatus('The file reader did not load. Reload the page.', true); return; }
+    $('run').disabled = true; $('run').classList.add('busy'); setStatus(isXml ? 'Checking the XML…' : 'Checking the document…');
     try{
       const lang = 'en';
       if(isXml){
@@ -55,28 +55,28 @@
         out = new Blob([xmlReport(res, file.name)], { type: 'text/plain;charset=utf-8' });
         render(res, lang); UIX.reveal($('results'));
         const err = res.findings.filter(f=>f.sev==='error').length;
-        setStatus(res.findings.length ? `Found ${res.findings.length.toLocaleString('en-US')} items: ${err.toLocaleString('en-US')} not per the guideline, ${(res.findings.length-err).toLocaleString('en-US')} to check.` : 'No issues found in the XML.');
+        setStatus(res.findings.length ? `${res.findings.length.toLocaleString('en-US')} items: ${err.toLocaleString('en-US')} to fix, ${(res.findings.length-err).toLocaleString('en-US')} to check.` : 'No issues in the XML.');
         return;
       }
       const ab = await file.arrayBuffer();
       const parts = [...document.querySelectorAll('input[name=part]:checked')].flatMap(x=> x.value==='main' ? ['main','front','back'] : [x.value]);
-      if(!parts.length){ setStatus('Select at least one part to check.', true); return; }
+      if(!parts.length){ setStatus('Select at least one part.', true); return; }
       const res = await processDocx(ab, { lang, parts, compact: false, includeCheck: true, author: 'MDPI Layout Checker' });
       out = res.blob; outName = file.name.replace(/\.docx$/i,'') + '_MDPI-comments.docx'; outKind = 'docx';
       allFindings = res.findings; filter = 'all'; part = 'all';
       render(res, lang); UIX.reveal($('results'));
-      setStatus((res.removedComments ? `Removed ${res.removedComments.toLocaleString('en-US')} existing comments and added ` : 'Added ') + `${res.findings.length.toLocaleString('en-US')} new comments to the file.`);
-    }catch(e){ console.error(e); setStatus('The check failed: ' + (e && e.message || e) + (isXml ? '' : '. Make sure the file opens normally in Word.'), true); }
+      setStatus(`${res.findings.length.toLocaleString('en-US')} comments added` + (res.removedComments ? ` (${res.removedComments.toLocaleString('en-US')} old ones removed)` : '') + '.');
+    }catch(e){ console.error(e); setStatus('Check failed: ' + (e && e.message || e) + (isXml ? '' : '. Does the file open in Word?'), true); }
     finally{ $('run').disabled = false; $('run').classList.remove('busy'); }
   });
 
   // plain-text report of an XML check, for people who need a file to keep or send
   function xmlReport(res, name){
     const err = res.findings.filter(f=>f.sev==='error').length;
-    const L = [`MDPI XML check: ${name}`, `Manuscript ID: ${res.stats.pid || '(none)'}`, `${res.findings.length} items: ${err} not per the guideline, ${res.findings.length-err} to check`, 'The checker can be wrong or miss things: check each item in the XML before you change it.', ''];
+    const L = [`MDPI XML check: ${name}`, `Manuscript ID: ${res.stats.pid || '(none)'}`, `${res.findings.length} items: ${err} to fix, ${res.findings.length-err} to check`, 'The checker can be wrong or miss things: check each item in the XML.', ''];
     Object.keys(XPART).forEach(p => { const fs = res.findings.filter(f=>f.part===p); if(!fs.length) return;
       L.push(`== ${XPART[p]} (${fs.length}) ==`);
-      fs.forEach(f => { L.push(`[${f.sev==='error'?'Must fix':'Please check'}] line ${f.line || '?'} · ${XCAT[f.cat]||f.cat}`, '  ' + f.msg.replace(/\n/g, '\n  ')); if(f.excerpt && f.excerpt.trim()) L.push('  > ' + f.excerpt); if(f.rule) L.push('  Guideline: ' + f.rule); L.push(''); }); });
+      fs.forEach(f => { L.push(`[${f.sev==='error'?'Fix':'Check'}] line ${f.line || '?'} · ${XCAT[f.cat]||f.cat}`, '  ' + f.msg.replace(/\n/g, '\n  ')); if(f.excerpt && f.excerpt.trim()) L.push('  > ' + f.excerpt); if(f.rule) L.push('  Guideline: ' + f.rule); L.push(''); }); });
     return L.join('\r\n');
   }
 
@@ -87,7 +87,7 @@
     $('dl').textContent = X ? 'Download the report (.txt)' : 'Download Word file with comments';
     const L = X ? XCAT : lang==='th' ? CAT : CAT_EN;
     const err = res.findings.filter(f=>f.sev==='error').length, chk = res.findings.length - err;
-    $('tally').innerHTML = `<div class="tile err"><b>${err}</b><span>Not per guide</span></div><div class="tile chk"><b>${chk}</b><span>Please check</span></div>` + (X
+    $('tally').innerHTML = `<div class="tile err"><b>${err}</b><span>Fix</span></div><div class="tile chk"><b>${chk}</b><span>Check</span></div>` + (X
       ? `<div class="tile info"><b>${res.stats.elements.toLocaleString('en-US')}</b><span>XML elements read</span></div><div class="tile info"><b>${res.stats.refs}</b><span>References</span></div>`
       : `<div class="tile info"><b>${res.stats.paras}</b><span>Paragraphs read</span></div><div class="tile info"><b>${res.stats.refs}</b><span>References</span></div>`); UIX.tidyTally($('tally'));
     const counts = {};
@@ -104,7 +104,7 @@
     $('filters').querySelectorAll('.chip').forEach(b=> b.onclick = ()=>{ filter=b.dataset.k; render(res, lang); UIX.refocus($('filters'),'k',filter,$('list')); });
     const list = inPart.filter(f=> filter==='all' || f.cat===filter);
     const where = f => X ? (f.line ? `Line ${f.line.toLocaleString('en-US')}` : '') : `¶${f.para+1}`;
-    $('list').innerHTML = list.length ? list.slice(0,600).map(f=>`<div class="item ${f.sev}"><div class="meta"><span class="sev ${f.sev}">${f.sev==='error'?'Must fix':'Please check'}</span><span>${esc(PL[dp(f.part)]||'')}</span>${where(f)?`<span>${where(f)}</span>`:''}<span>${esc(L[f.cat]||f.cat)}</span></div><div class="msg">${UIX.msgHtml(f.msg)}</div>${f.excerpt.trim()&&f.cat!=='page'?`<span class="ex">${esc(f.excerpt)}</span>`:''}${f.rule?`<details><summary>Guide rule</summary>${esc(f.rule)}</details>`:''}</div>`).join('') + (list.length>600?`<p class="note">Showing the first 600 items. All of them are in the ${X ? 'report' : 'Word file'}.</p>`:'') : `<p class="note">${res.findings.length ? 'No items in this category.' : X ? 'No issues found in the XML.' : 'No items in this category.'}</p>`;
+    $('list').innerHTML = list.length ? list.slice(0,600).map(f=>`<div class="item ${f.sev}"><div class="meta"><span class="sev ${f.sev}">${f.sev==='error'?'Fix':'Check'}</span><span>${esc(PL[dp(f.part)]||'')}</span>${where(f)?`<span>${where(f)}</span>`:''}<span>${esc(L[f.cat]||f.cat)}</span></div><div class="msg">${UIX.msgHtml(f.sev==='check' ? f.msg.replace(/^Check: /, '') : f.msg)}</div>${f.excerpt.trim()&&f.cat!=='page'?`<span class="ex">${esc(f.excerpt)}</span>`:''}${f.rule?`<details><summary>Guide rule</summary>${esc(f.rule)}</details>`:''}</div>`).join('') + (list.length>600?`<p class="note">Showing the first 600 items. All of them are in the ${X ? 'report' : 'Word file'}.</p>`:'') : `<p class="note">${res.findings.length ? 'No items in this category.' : X ? 'No issues found in the XML.' : 'No items in this category.'}</p>`;
   }
   function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 

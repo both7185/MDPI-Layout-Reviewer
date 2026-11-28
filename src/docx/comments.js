@@ -195,7 +195,7 @@ async function processDocx(arrayBuffer, opts) {
   if (opts.includeCheck === false) findings = findings.filter(f => f.sev !== 'check');
   if (Array.isArray(opts.parts)) findings = findings.filter(f => opts.parts.includes(partOf(f)));
   // comment content
-  const SEV = { error: opts.lang === 'th' ? 'ไม่ตรงตามคู่มือ' : 'Not per guide', check: opts.lang === 'th' ? 'ควรตรวจสอบ' : 'Please check' };
+  const SEV = { error: opts.lang === 'th' ? 'ต้องแก้' : 'Fix', check: opts.lang === 'th' ? 'ควรตรวจสอบ' : 'Check' };
   findings.forEach(f => {
     const ruleLab = opts.lang === 'th' ? 'กฎ MDPI Layout Style Guide' : 'MDPI Layout Style Guide';
     f.lines = f.msg.split('\n');

@@ -33,9 +33,9 @@ function xParse(text, lang) {
 }
 // the element whose start tag is on a line, or the last one before it
 const xElAtLine = (doc, lineOf, line) => { let best = null; for (const e of doc.getElementsByTagName('*')) { const l = lineOf.get(e); if (l == null) continue; if (l <= line) best = e; else break; } return best; };
-const xRepairMsg = r => r.kind === 'quote' ? `XML syntax: ${r.from} has curly quotes around the attribute value, so the file is not well-formed → ${r.to}`
-  : r.kind === 'entity' ? `XML syntax: ${r.from} is not defined in XML, so the file is not well-formed → ${r.to ? 'write ' + r.to : 'write the character as &#x…;'}`
-  : `XML syntax: a bare “&” (“${r.from.trim()}”) makes the file not well-formed → write &amp;`;
+const xRepairMsg = r => r.kind === 'quote' ? `${r.from} → ${r.to} (straight quotes)`
+  : r.kind === 'entity' ? `${r.from} → ${r.to || '&#x…;'} (${r.from} is not defined in XML)`
+  : `“&” → &amp; in “${r.from.trim()}”`;
 const xEls = (el, name) => el ? [...el.children].filter(c => !name || (name instanceof RegExp ? name.test(c.localName) : c.localName === name)) : [];
 const xFirst = (el, name) => xEls(el, name)[0] || null;
 const xDesc = (el, name) => el ? [...el.getElementsByTagName(name)] : [];

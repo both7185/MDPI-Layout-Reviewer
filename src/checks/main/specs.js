@@ -113,40 +113,40 @@ function formatDeviations(P, spec, opt = {}) {
   }
   if (spec.size != null || spec.sizeRange) {
     const bad = [...sizes.keys()].filter(z => spec.sizeRange ? (z < spec.sizeRange[0] || z > spec.sizeRange[1]) : Math.abs(z - spec.size) > 0.01);
-    if (bad.length) d.push(`Font size: ${bad.map(z => z + ' pt').join(', ')} → ${spec.sizeRange ? spec.sizeRange.join('–') : spec.size} pt`);
+    if (bad.length) d.push(`size ${bad.join(', ')} → ${spec.sizeRange ? spec.sizeRange.join('–') : spec.size} pt`);
   }
   if (!opt.skipFont) {
     const badF = [...fonts.keys()].filter(f => f !== PALATINO);
-    if (badF.length) d.push(`Font: ${badF.join(', ')} → ${PALATINO}`);
+    if (badF.length) d.push(`font ${badF.join(', ')} → ${PALATINO}`);
   }
   if (spec.bold === true) {
     const fr = fracFmt(P, s, e, f => f.b, ch => ch !== '\t');
-    if (fr != null && fr < 0.999) d.push(fr === 0 ? 'Bold: not bold → Bold' : 'Bold: partly bold → whole text Bold');
+    if (fr != null && fr < 0.999) d.push(fr === 0 ? 'make bold' : 'make all bold');
   } else if (spec.bold === false) {
     const fr = fracFmt(P, s, e, f => f.b);
-    if (fr != null && fr > 0.5) d.push('Bold: Bold → not bold');
+    if (fr != null && fr > 0.5) d.push('remove bold');
   }
   if (spec.italic === true) {
     const fr = fracFmt(P, s, e, f => f.i);
-    if (fr != null && fr < 0.9) d.push(fr === 0 ? 'Italic: not italic → Italics' : 'Italic: partly italic → Italics');
+    if (fr != null && fr < 0.9) d.push(fr === 0 ? 'make italic' : 'make all italic');
   } else if (spec.italic === false) {
     const fr = fracFmt(P, s, e, f => f.i);
-    if (fr != null && fr > 0.95) d.push('Italic: Italics → Normal');
+    if (fr != null && fr > 0.95) d.push('remove italic');
   }
   const tol = 0.04;
   if (spec.right != null) {
     const a = cm(pp.right);
-    if (Math.abs(a - spec.right) > tol) d.push(`Indentation Right: ${r2(a)} cm → ${spec.right} cm`);
+    if (Math.abs(a - spec.right) > tol) d.push(`right indent ${r2(a)} → ${spec.right} cm`);
   }
   if (spec.firstLine != null) {
     const fl = cm(pp.firstLine), hg = cm(pp.hanging);
-    if (hg > tol) d.push(`Indentation: Hanging ${r2(hg)} cm → First line ${spec.firstLine} cm`);
-    else if (Math.abs(fl - spec.firstLine) > tol) d.push(`Indentation First line: ${r2(fl)} cm → ${spec.firstLine} cm`);
+    if (hg > tol) d.push(`hanging ${r2(hg)} cm → first line ${spec.firstLine} cm`);
+    else if (Math.abs(fl - spec.firstLine) > tol) d.push(`first line ${r2(fl)} → ${spec.firstLine} cm`);
   }
   if (spec.hanging != null) {
     const hg = cm(pp.hanging), fl = cm(pp.firstLine);
-    if (fl > tol) d.push(`Indentation: First line ${r2(fl)} cm → Hanging ${spec.hanging} cm`);
-    else if (Math.abs(hg - spec.hanging) > tol) d.push(`Indentation Hanging: ${r2(hg)} cm → ${spec.hanging} cm`);
+    if (fl > tol) d.push(`first line ${r2(fl)} cm → hanging ${spec.hanging} cm`);
+    else if (Math.abs(hg - spec.hanging) > tol) d.push(`hanging ${r2(hg)} → ${spec.hanging} cm`);
   }
   return { list: d, symFont };
 }

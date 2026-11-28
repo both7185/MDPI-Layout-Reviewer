@@ -822,146 +822,140 @@ async function compareXml(docxBuf, xmlText, opts) {
   /* --- messages --- */
   const VN = v => ({ sup: tx('ตัวยก', 'superscript'), sub: tx('ตัวห้อย', 'subscript'), base: tx('ตัวปกติ (ไม่ยก/ไม่ห้อย)', 'baseline') })[v] || v;
   const WHERE = w => ({ body: '', caption: tx('คำบรรยาย: ', 'Caption: '), cell: tx('เซลล์ตาราง: ', 'Table cell: '), tfoot: tx('ใต้ตาราง: ', 'Table footer: '), front: '', abstract: tx('Abstract: ', 'Abstract: '), meta: '', back: '', ref: tx('อ้างอิง: ', 'Reference: ') })[w] || '';
-  const eqName = it => it.lbl ? tx(`สมการ ${it.lbl}`, `Equation ${it.lbl}`) : tx('สมการ', 'Equation');
+  const eqName = it => it.lbl ? tx(`สมการ ${it.lbl}`, `Eq. ${it.lbl}`) : tx('สมการ', 'Equation');
   // what to type in the XML: the Unicode code of each symbol that differs (Both, 2026-11-17: “Word Φ → &#x03A6;”), since look-alikes such as Φ/ϕ, μ/µ, −/- or Δ/∆ cannot be told apart by eye
   const uC = ch => `${ch} (&#x${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')};)`;
   const symHint = (from, to) => {
     const sp = v => (!v || v === '∅') ? [] : [...new Set([...String(v).replace(/frac|sqrt/g, '')].filter(ch => !/[A-Za-z0-9\s{}^_.,]/.test(ch)))];
     const a = sp(from), b = sp(to); const wS = a.filter(c => !b.includes(c)), xS = b.filter(c => !a.includes(c));
     if ((!wS.length && !xS.length) || wS.length + xS.length > 4) return '';
-    if (wS.length && xS.length) return tx(`\n→ ใน XML ให้ใช้ ${wS.map(uC).join(', ')} แทน ${xS.map(uC).join(', ')}`, `\n→ in the XML use ${wS.map(uC).join(', ')} instead of ${xS.map(uC).join(', ')}`);
-    if (wS.length) return tx(`\n→ ใน XML ยังไม่มี ${wS.map(uC).join(', ')}`, `\n→ not yet in the XML: ${wS.map(uC).join(', ')}`);
-    return tx(`\n→ ใน XML มี ${xS.map(uC).join(', ')} ที่ Word ไม่มี`, `\n→ in the XML but not in Word: ${xS.map(uC).join(', ')}`);
+    if (wS.length && xS.length) return tx(`\n→ ใน XML ให้ใช้ ${wS.map(uC).join(', ')} แทน ${xS.map(uC).join(', ')}`, `\n→ use ${wS.map(uC).join(', ')} instead of ${xS.map(uC).join(', ')}`);
+    if (wS.length) return tx(`\n→ ใน XML ยังไม่มี ${wS.map(uC).join(', ')}`, `\n→ add ${wS.map(uC).join(', ')}`);
+    return tx(`\n→ ใน XML มี ${xS.map(uC).join(', ')} ที่ Word ไม่มี`, `\n→ remove ${xS.map(uC).join(', ')}`);
   };
   const msg = it => {
     const W0 = WHERE(it.where);
     switch (it.kind) {
-      case 'xmiss': return W0 + (it.doi ? tx(`DOI นี้ไม่มีใน XML: “${it.from}”`, `This DOI is missing from the XML: “${it.from}”`) : tx(`ข้อความนี้ไม่มีในไฟล์ XML: “${it.from}”`, `This text is missing from the XML: “${it.from}”`));
-      case 'xpara': return W0 + tx('ย่อหน้านี้ไม่มีในไฟล์ XML', 'This paragraph is missing from the XML');
+      case 'xmiss': return W0 + (it.doi ? tx(`DOI นี้ไม่มีใน XML: “${it.from}”`, `add DOI “${it.from}”`) : tx(`ข้อความนี้ไม่มีในไฟล์ XML: “${it.from}”`, `add “${it.from}”`));
+      case 'xpara': return W0 + tx('ย่อหน้านี้ไม่มีในไฟล์ XML', 'add this paragraph (missing)');
       case 'xadd':
-        return W0 + (it.doi ? tx(`ไฟล์ XML มี DOI ที่ไม่มีใน Word: “${it.to}”`, `The XML has a DOI that is not in Word: “${it.to}”`) : it.from ? tx(`ไฟล์ XML มีข้อความเกิน${it.after ? 'หลัง' : 'ก่อน'}คำนี้: “${it.to}”`, `The XML has extra text ${it.after ? 'after' : 'before'} this word: “${it.to}”`) : tx(`ไฟล์ XML มีข้อความที่ไม่มีใน Word: “${it.to}”`, `The XML has text that is not in Word: “${it.to}”`));
-      case 'xchg': return W0 + (it.doi ? tx(`DOI ไม่ตรง: Word “${it.from}” → XML “${it.to}”`, `DOI differs: Word “${it.from}” → XML “${it.to}”`) : tx(`ข้อความไม่ตรง: Word “${it.from}” → XML “${it.to}”`, `Text differs: Word “${it.from}” → XML “${it.to}”`) + (String(it.from).length <= 12 && String(it.to).length <= 12 ? symHint(it.from, it.to) : ''));
-      case 'xmove': return W0 + tx(`ข้อความนี้อยู่คนละตำแหน่งในไฟล์ XML (บรรทัด ${it.to})`, `This text sits in a different place in the XML (line ${it.to})`);
-      case 'xspace': return W0 + tx(`ช่องว่างไม่ตรง: Word “${it.from}” → XML “${it.to}”`, `Spacing differs: Word “${it.from}” → XML “${it.to}”`);
+        return W0 + (it.doi ? tx(`ไฟล์ XML มี DOI ที่ไม่มีใน Word: “${it.to}”`, `DOI not in Word: “${it.to}”`) : it.from ? tx(`ไฟล์ XML มีข้อความเกิน${it.after ? 'หลัง' : 'ก่อน'}คำนี้: “${it.to}”`, `delete “${it.to}” ${it.after ? 'after' : 'before'} this`) : tx(`ไฟล์ XML มีข้อความที่ไม่มีใน Word: “${it.to}”`, `delete “${it.to}” (not in Word)`));
+      case 'xchg': return W0 + (it.doi ? tx(`DOI ไม่ตรง: Word “${it.from}” → XML “${it.to}”`, `DOI “${it.to}” → “${it.from}”`) : tx(`ข้อความไม่ตรง: Word “${it.from}” → XML “${it.to}”`, `“${it.to}” → “${it.from}”`) + (String(it.from).length <= 12 && String(it.to).length <= 12 ? symHint(it.from, it.to) : ''));
+      case 'xmove': return W0 + tx(`ข้อความนี้อยู่คนละตำแหน่งในไฟล์ XML (บรรทัด ${it.to})`, `moved: this text is at line ${it.to}`);
+      case 'xspace': return W0 + tx(`ช่องว่างไม่ตรง: Word “${it.from}” → XML “${it.to}”`, `${it.to.split(' ').length > it.from.split(' ').length ? 'remove space' : 'add space'} “${it.to}” → “${it.from}”`);
       case 'xfmt': {
         const parts = it.sig.split(',').map(d => {
-          if (d === 'i+') return tx('Word เป็นตัวเอียง แต่ XML ไม่เอียง', 'italic in Word, not italic in the XML');
-          if (d === 'i-') return tx('XML เป็นตัวเอียง แต่ Word ไม่เอียง', 'italic in the XML, not italic in Word');
-          if (d === 'b+') return tx('Word เป็นตัวหนา แต่ XML ไม่หนา', 'bold in Word, not bold in the XML');
-          if (d === 'b-') return tx('XML เป็นตัวหนา แต่ Word ไม่หนา', 'bold in the XML, not bold in Word');
-          if (d === 'u+') return tx('Word ขีดเส้นใต้ แต่ XML ไม่มี <underline>', 'underlined in Word, no <underline> in the XML');
-          if (d === 'u-') return tx('XML มี <underline> แต่ Word ไม่ขีดเส้นใต้', '<underline> in the XML, not underlined in Word');
-          if (d === 'sc+') return tx('Word เป็นตัวพิมพ์ใหญ่เล็ก (small caps) แต่ XML ไม่มี <sc>', 'small caps in Word, no <sc> in the XML');
-          if (d === 'sc-') return tx('XML มี <sc> แต่ Word ไม่ใช่ small caps', '<sc> in the XML, not small caps in Word');
-          const [a, b] = d.slice(2).split('>'); return tx(`Word เป็น${VN(a)} แต่ XML เป็น${VN(b)}`, `${VN(a)} in Word, ${VN(b)} in the XML`);
+          if (d === 'i+') return tx('Word เป็นตัวเอียง แต่ XML ไม่เอียง', 'add <italic>');
+          if (d === 'i-') return tx('XML เป็นตัวเอียง แต่ Word ไม่เอียง', 'remove <italic>');
+          if (d === 'b+') return tx('Word เป็นตัวหนา แต่ XML ไม่หนา', 'add <bold>');
+          if (d === 'b-') return tx('XML เป็นตัวหนา แต่ Word ไม่หนา', 'remove <bold>');
+          if (d === 'u+') return tx('Word ขีดเส้นใต้ แต่ XML ไม่มี <underline>', 'add <underline>');
+          if (d === 'u-') return tx('XML มี <underline> แต่ Word ไม่ขีดเส้นใต้', 'remove <underline>');
+          if (d === 'sc+') return tx('Word เป็นตัวพิมพ์ใหญ่เล็ก (small caps) แต่ XML ไม่มี <sc>', 'add <sc>');
+          if (d === 'sc-') return tx('XML มี <sc> แต่ Word ไม่ใช่ small caps', 'remove <sc>');
+          const [a, b] = d.slice(2).split('>'); return tx(`Word เป็น${VN(a)} แต่ XML เป็น${VN(b)}`, `${a === 'base' ? `remove <${b}>` : b === 'base' ? `add <${a}>` : `<${b}> → <${a}>`}`);
         });
-        return W0 + tx(`รูปแบบไม่ตรง “${it.from}”: `, `Formatting differs “${it.from}”: `) + parts.join('; ');
+        return W0 + tx(`รูปแบบไม่ตรง “${it.from}”: `, `“${it.from}”: `) + parts.join('; ');
       }
-      case 'xmath': return tx(`${eqName(it)} ไม่ตรง: Word “${it.ctxA || ''}${it.from}${it.ctxB || ''}” → XML “${it.ctxA || ''}${it.to}${it.ctxB || ''}”\nWord: ${clip(it.full)}\nXML: ${clip(it.fullX)}`, `${eqName(it)} differs: Word “${it.ctxA || ''}${it.from}${it.ctxB || ''}” → XML “${it.ctxA || ''}${it.to}${it.ctxB || ''}”\nWord: ${clip(it.full)}\nXML: ${clip(it.fullX)}`) + symHint(it.from, it.to);
+      case 'xmath': return tx(`${eqName(it)} ไม่ตรง: Word “${it.ctxA || ''}${it.from}${it.ctxB || ''}” → XML “${it.ctxA || ''}${it.to}${it.ctxB || ''}”\nWord: ${clip(it.full)}\nXML: ${clip(it.fullX)}`, `${eqName(it)}: “${it.ctxA || ''}${it.to}${it.ctxB || ''}” → “${it.ctxA || ''}${it.from}${it.ctxB || ''}”\nWord: ${clip(it.full)}\nXML: ${clip(it.fullX)}`) + symHint(it.from, it.to);
       case 'xmathfmt': {
-        const p = [];
-        if (it.itW && it.itW.length) p.push(tx(`Word เอียงแต่ XML ตัวตรง: ${it.itW.map(s => `“${s}”`).join(', ')}`, `italic in Word, upright in the XML: ${it.itW.map(s => `“${s}”`).join(', ')}`));
-        if (it.itX && it.itX.length) p.push(tx(`XML เอียงแต่ Word ตัวตรง: ${it.itX.map(s => `“${s}”`).join(', ')}`, `italic in the XML, upright in Word: ${it.itX.map(s => `“${s}”`).join(', ')}`));
-        if (it.bW && it.bW.length) p.push(tx(`Word หนาแต่ XML ไม่หนา: ${it.bW.map(s => `“${s}”`).join(', ')}`, `bold in Word only: ${it.bW.map(s => `“${s}”`).join(', ')}`));
-        if (it.bX && it.bX.length) p.push(tx(`XML หนาแต่ Word ไม่หนา: ${it.bX.map(s => `“${s}”`).join(', ')}`, `bold in the XML only: ${it.bX.map(s => `“${s}”`).join(', ')}`));
-        const VN2 = v => ({ normal: tx('ตัวปกติ', 'normal'), 'sans-serif': 'sans-serif', script: tx('ตัวเขียน (script)', 'script'), fraktur: 'fraktur', 'double-struck': tx('ตัวเส้นคู่ (double-struck)', 'double-struck'), monospace: 'monospace' })[v] || v;
-        (it.vD || []).forEach(d => p.push(tx(`แบบตัวอักษรไม่ตรง ${[...new Set(d.s)].map(s => `“${s}”`).join(', ')}: Word เป็น${VN2(d.w)} แต่ XML เป็น ${VN2(d.x)} (mathvariant)`, `letter style differs ${[...new Set(d.s)].map(s => `“${s}”`).join(', ')}: ${VN2(d.w)} in Word, ${VN2(d.x)} in the XML (mathvariant)`)));
-        (it.limD || []).forEach(d => p.push(d.w === 'undOvr' ? tx(`ขอบเขตของ “${d.c}” ใน Word อยู่ใต้/บนเครื่องหมาย แต่ใน XML อยู่ข้างเครื่องหมาย (msub/msup/msubsup) → ใช้ munder/mover/munderover`, `the limits of “${d.c}” sit under/over it in Word but beside it in the XML (msub/msup/msubsup) → use munder/mover/munderover`) : tx(`ขอบเขตของ “${d.c}” ใน Word อยู่ข้างเครื่องหมาย แต่ใน XML อยู่ใต้/บน (munder/mover) → ใช้ msub/msup/msubsup`, `the limits of “${d.c}” sit beside it in Word but under/over it in the XML (munder/mover) → use msub/msup/msubsup`)));
+        // what to change in the XML, one action per difference
+        const qs = a => [...new Set(a)].map(x => `“${x}”`).join(', ');
         const fix = [];
-        if (it.itW && it.itW.length) fix.push(tx('ตัวที่ต้องเอียง: ใช้ <mi> ตัวอักษรเดียวโดยไม่ใส่ mathvariant (เอียงเอง) หรือใส่ mathvariant="italic"; ถ้าเป็นข้อความธรรมดาใช้ <italic>', 'to make it italic: a one-letter <mi> without mathvariant (italic by default) or mathvariant="italic"; in plain text use <italic>'));
-        if (it.itX && it.itX.length) fix.push(tx('ตัวที่ต้องตรง: ใส่ mathvariant="normal" ที่ <mi> (หรือใช้ <mo>/<mtext>); ถ้าเป็นข้อความธรรมดาเอา <italic> ออก', 'to make it upright: mathvariant="normal" on the <mi> (or use <mo>/<mtext>); in plain text remove <italic>'));
-        if (it.bW && it.bW.length) fix.push(tx('ตัวที่ต้องหนา: ใส่ mathvariant="bold" (หรือ "bold-italic" ถ้าเอียงด้วย)', 'to make it bold: mathvariant="bold" (or "bold-italic" when also italic)'));
-        if (it.bX && it.bX.length) fix.push(tx('ตัวที่ต้องไม่หนา: เอา mathvariant="bold…" ออก', 'to make it not bold: remove mathvariant="bold…"'));
-        (it.vD || []).forEach(d => { const ss = [...new Set(d.s)].map(s => `“${s}”`).join(', ');
-          if (d.w !== 'normal') fix.push(tx(`${ss}: ใส่ mathvariant="${d.w}" ที่ <mi>`, `${ss}: set mathvariant="${d.w}" on the <mi>`));
-          else if (d.wi === 'u') fix.push(tx(`${ss}: เปลี่ยนเป็น mathvariant="normal" (ใน Word เป็นตัวตรง)`, `${ss}: change to mathvariant="normal" (upright in Word)`));
-          else if (d.wi === 'i') fix.push(tx(`${ss}: เอา mathvariant="${d.x}…" ออก (<mi> ตัวอักษรเดียวจะเอียงเอง ถ้า <mi> มีหลายตัวให้ใส่ mathvariant="italic")`, `${ss}: remove mathvariant="${d.x}…" (a one-letter <mi> is italic by default; for several letters use mathvariant="italic")`));
-          else fix.push(tx(`${ss}: เอา mathvariant="${d.x}…" ออก ถ้าใน Word เอียง หรือใส่ mathvariant="normal" ถ้าใน Word ตรง`, `${ss}: remove mathvariant="${d.x}…" if italic in Word, or use mathvariant="normal" if upright`));
+        if (it.itW && it.itW.length) fix.push(tx(`ทำเป็นตัวเอียง ${qs(it.itW)} (<mi> ไม่มี mathvariant หรือ <italic> ในข้อความ)`, `make italic ${qs(it.itW)} (<mi> without mathvariant, or <italic> in text)`));
+        if (it.itX && it.itX.length) fix.push(tx(`ทำเป็นตัวตรง ${qs(it.itX)} (mathvariant="normal")`, `make upright ${qs(it.itX)} (mathvariant="normal")`));
+        if (it.bW && it.bW.length) fix.push(tx(`ทำเป็นตัวหนา ${qs(it.bW)} (mathvariant="bold")`, `make bold ${qs(it.bW)} (mathvariant="bold")`));
+        if (it.bX && it.bX.length) fix.push(tx(`เอาตัวหนาออก ${qs(it.bX)} (ลบ mathvariant="bold…")`, `remove bold ${qs(it.bX)} (delete mathvariant="bold…")`));
+        (it.vD || []).forEach(d => { const ss = qs(d.s);
+          if (d.w !== 'normal') fix.push(`${ss} → mathvariant="${d.w}"`);
+          else if (d.wi === 'u') fix.push(`${ss} → mathvariant="normal"`);
+          else if (d.wi === 'i') fix.push(tx(`${ss}: ลบ mathvariant="${d.x}…"`, `${ss}: delete mathvariant="${d.x}…"`));
+          else fix.push(tx(`${ss}: ลบ mathvariant="${d.x}…" (หรือ "normal" ถ้าใน Word ตัวตรง)`, `${ss}: delete mathvariant="${d.x}…" (or "normal" if upright in Word)`));
         });
-        const onlyV = !(it.itW || []).length && !(it.itX || []).length && !(it.bW || []).length && !(it.bX || []).length;
-        return (onlyV ? tx(`${eqName(it)}: `, `${eqName(it)}: `) : tx(`${eqName(it)}: ตัวเอียง/ตัวหนาของสัญลักษณ์ไม่ตรง — `, `${eqName(it)}: symbol italic/bold differs — `)) + p.join('; ') + (fix.length ? '\n→ ' + fix.join('\n→ ') : '');
+        (it.limD || []).forEach(d => fix.push(d.w === 'undOvr' ? tx(`ขอบเขตของ “${d.c}” ไว้ใต้/บน → munder/mover`, `limits of “${d.c}” under/over → munder/mover`) : tx(`ขอบเขตของ “${d.c}” ไว้ข้าง ๆ → msub/msup`, `limits of “${d.c}” at the side → msub/msup`)));
+        return `${eqName(it)}: ` + fix.join('; ');
       }
       case 'xmathsp': {
         const miss = it.spD.filter(d => d.w), extra = it.spD.filter(d => !d.w);
         const many = it.spD.length > 1;
-        const L = a => a.map(d => `Word “${d.from}” → XML “${d.to}”` + (many && d.line ? tx(` (บรรทัด ${d.line})`, ` (line ${d.line})`) : '')).join('; ');
+        const L = a => a.map(d => `“${d.to}” → “${d.from}”` + (many && d.line ? tx(` (บรรทัด ${d.line})`, ` (line ${d.line})`) : '')).join('; ');
         const p = [];
-        if (miss.length) p.push(tx(`Word มีช่องว่างแต่ XML ไม่มี: ${L(miss)} → ใส่ <mtext>&#xA0;</mtext> หรือ <mspace> ตรงนั้น`, `space in Word but not in the XML: ${L(miss)} → add <mtext>&#xA0;</mtext> or <mspace> there`));
-        if (extra.length) p.push(tx(`XML มีช่องว่างแต่ Word ไม่มี: ${L(extra)}`, `space in the XML but not in Word: ${L(extra)}`));
-        if (miss.some(d => d.trim)) p.push(tx('ช่องว่างที่พิมพ์ไว้ต้นหรือท้ายคำใน <mi>/<mtext> เช่น <mi>for </mi> จะไม่แสดงใน MathML', 'a space typed at the start or end of <mi>/<mtext>, as in <mi>for </mi>, is not shown in MathML'));
-        return tx(`${eqName(it)}: ช่องว่างไม่ตรง — `, `${eqName(it)}: spacing differs — `) + p.join('; ');
+        if (miss.length) p.push(tx(`ใส่ช่องว่าง ${L(miss)} (<mtext>&#xA0;</mtext> หรือ <mspace>)`, `add space ${L(miss)} (<mtext>&#xA0;</mtext> or <mspace>)`));
+        if (extra.length) p.push(tx(`ลบช่องว่าง ${L(extra)}`, `remove space ${L(extra)}`));
+        if (miss.some(d => d.trim)) p.push(tx('ช่องว่างต้น/ท้ายใน <mi>/<mtext> จะไม่แสดง', 'a space at the start/end of <mi>/<mtext> is not shown'));
+        return `${eqName(it)}: ` + p.join('; ');
       }
       case 'xstretch': {
         const d = it.st; const E0 = eqName(it);
-        const sym = d.sty === 'acc' || d.sty === 'grp' ? tx(`“${X_SPACING[d.acc] || d.acc}” บน “${d.base}”`, `“${X_SPACING[d.acc] || d.acc}” over “${d.base}”`) : `“${d.sym}”`;
+        const sym = d.sty === 'acc' || d.sty === 'grp' ? tx(`“${X_SPACING[d.acc] || d.acc}” บน “${d.base}”`, `“${X_SPACING[d.acc] || d.acc}” (over “${d.base}”)`) : `“${d.sym}”`;
         const has = d.attr === true ? 'stretchy="true"' : d.attr === false ? 'stretchy="false"' : '';
-        if (d.sty === 'acc' && d.w === false) return tx(`${E0}: ${sym} ใน Word เป็นขนาดปกติ ไม่ยืด แต่ใน XML ${has ? 'ใส่ ' + has : 'ไม่ได้ใส่ stretchy="false"'} จึงยืดตามฐาน → ใส่ stretchy="false" ที่ <mo> ของเครื่องหมายนี้`, `${E0}: ${sym} keeps its own size in Word, but in the XML ${has ? 'it has ' + has : 'stretchy="false" is missing'}, so it stretches over its base → add stretchy="false" to this <mo>`);
-        if (d.sty === 'acc' || d.sty === 'grp') return tx(`${E0}: ${sym} ใน Word ยาวคลุมทั้งฐาน แต่ใน XML ใส่ stretchy="false" จึงไม่คลุม → เอา stretchy="false" ออก`, `${E0}: ${sym} spans its whole base in Word, but the XML has stretchy="false", so it does not → remove stretchy="false"`);
-        if (d.sty === 'delim') return d.w ? tx(`${E0}: วงเล็บ ${sym} ใน Word ขยายตามความสูงของเนื้อหา แต่ใน XML ใส่ stretchy="false" จึงไม่ขยาย → เอา stretchy="false" ออก`, `${E0}: the brackets ${sym} grow with their content in Word, but the XML has stretchy="false" → remove stretchy="false"`) : tx(`${E0}: วงเล็บ ${sym} ใน Word ไม่ขยายตามเนื้อหา (ปิด Grow) แต่ใน XML ${has ? 'ใส่ ' + has + ' ' : ''}จะยืดตามเนื้อหา → ใส่ stretchy="false"`, `${E0}: the brackets ${sym} do not grow in Word (Grow is off), but in the XML ${has ? 'with ' + has + ' ' : ''}they stretch with their content → add stretchy="false"`);
-        return d.w ? tx(`${E0}: ${sym} ใน Word ขยายตามเนื้อหา (Grow) แต่ใน XML ไม่ได้ใส่ stretchy="true"`, `${E0}: ${sym} grows with its content in Word (Grow), but the XML has no stretchy="true"`) : tx(`${E0}: ${sym} ใน Word ไม่ขยายตามเนื้อหา แต่ใน XML ใส่ stretchy="true" → เอา stretchy="true" ออก`, `${E0}: ${sym} does not grow in Word, but the XML has stretchy="true" → remove it`);
+        if (d.sty === 'acc' && d.w === false) return tx(`${E0}: ${sym} ใน Word เป็นขนาดปกติ ไม่ยืด แต่ใน XML ${has ? 'ใส่ ' + has : 'ไม่ได้ใส่ stretchy="false"'} จึงยืดตามฐาน → ใส่ stretchy="false" ที่ <mo> ของเครื่องหมายนี้`, `${E0}: ${has ? `${has} → stretchy="false" on` : 'add stretchy="false" to'} ${sym}`);
+        if (d.sty === 'acc' || d.sty === 'grp') return tx(`${E0}: ${sym} ใน Word ยาวคลุมทั้งฐาน แต่ใน XML ใส่ stretchy="false" จึงไม่คลุม → เอา stretchy="false" ออก`, `${E0}: remove stretchy="false" from ${sym}`);
+        if (d.sty === 'delim') return d.w ? tx(`${E0}: วงเล็บ ${sym} ใน Word ขยายตามความสูงของเนื้อหา แต่ใน XML ใส่ stretchy="false" จึงไม่ขยาย → เอา stretchy="false" ออก`, `${E0}: remove stretchy="false" from brackets ${sym}`) : tx(`${E0}: วงเล็บ ${sym} ใน Word ไม่ขยายตามเนื้อหา (ปิด Grow) แต่ใน XML ${has ? 'ใส่ ' + has + ' ' : ''}จะยืดตามเนื้อหา → ใส่ stretchy="false"`, `${E0}: ${has ? `${has} → stretchy="false" on` : 'add stretchy="false" to'} brackets ${sym}`);
+        return d.w ? tx(`${E0}: ${sym} ใน Word ขยายตามเนื้อหา (Grow) แต่ใน XML ไม่ได้ใส่ stretchy="true"`, `${E0}: add stretchy="true" to ${sym}`) : tx(`${E0}: ${sym} ใน Word ไม่ขยายตามเนื้อหา แต่ใน XML ใส่ stretchy="true" → เอา stretchy="true" ออก`, `${E0}: remove stretchy="true" from ${sym}`);
       }
-      case 'xmathtype': return it.wordMath ? tx(`${eqName(it)} ใน Word เป็นสมการ (Equation) แต่ใน XML เป็นข้อความธรรมดา ไม่ใช่ MathML`, `${eqName(it)} is an equation object in Word but plain text in the XML (not MathML)`) : tx(`${eqName(it)} ใน Word เป็นข้อความธรรมดา แต่ใน XML เป็น MathML`, `${eqName(it)} is plain text in Word but MathML in the XML`);
-      case 'xtable': if (it.sub === 'notable') return tx(`${it.from} ใน XML ไม่มีตาราง (<table>)`, `${it.from} has no <table> in the XML`); return it.sub === 'rows' ? tx(`${it.name}: จำนวนแถวไม่ตรง — Word ${it.from} แถว, XML ${it.to} แถว`, `${it.name}: row count differs — Word ${it.from}, XML ${it.to}`) : tx(`${it.name}: จำนวนคอลัมน์ไม่ตรง — Word ${it.from} คอลัมน์, XML ${it.to} คอลัมน์`, `${it.name}: column count differs — Word ${it.from}, XML ${it.to}`);
-      case 'xrow': return it.miss ? tx(`${it.name}: แถวนี้ไม่มีใน XML: “${it.from}”`, `${it.name}: this row is missing from the XML: “${it.from}”`) : tx(`${it.name}: XML มีแถวที่ไม่มีใน Word: “${it.to}”`, `${it.name}: the XML has a row that is not in Word: “${it.to}”`);
+      case 'xmathtype': return it.wordMath ? tx(`${eqName(it)} ใน Word เป็นสมการ (Equation) แต่ใน XML เป็นข้อความธรรมดา ไม่ใช่ MathML`, `${eqName(it)}: plain text → MathML (Word has an equation)`) : tx(`${eqName(it)} ใน Word เป็นข้อความธรรมดา แต่ใน XML เป็น MathML`, `${eqName(it)}: MathML → plain text (as in Word)`);
+      case 'xtable': if (it.sub === 'notable') return tx(`${it.from} ใน XML ไม่มีตาราง (<table>)`, `${it.from}: <table> missing`); return it.sub === 'rows' ? tx(`${it.name}: จำนวนแถวไม่ตรง — Word ${it.from} แถว, XML ${it.to} แถว`, `${it.name}: ${it.to} rows → ${it.from} (as in Word)`) : tx(`${it.name}: จำนวนคอลัมน์ไม่ตรง — Word ${it.from} คอลัมน์, XML ${it.to} คอลัมน์`, `${it.name}: ${it.to} columns → ${it.from} (as in Word)`);
+      case 'xrow': return it.miss ? tx(`${it.name}: แถวนี้ไม่มีใน XML: “${it.from}”`, `${it.name}: add row “${it.from}”`) : tx(`${it.name}: XML มีแถวที่ไม่มีใน Word: “${it.to}”`, `${it.name}: delete row “${it.to}” (not in Word)`);
       case 'xspan': {
-        const at = tx(`${it.name} แถว ${it.r} คอลัมน์ ${it.c}`, `${it.name} row ${it.r}, column ${it.c}`);
-        if (it.sub === 'colspan') return tx(`${at}: การผสานคอลัมน์ไม่ตรง — Word กว้าง ${it.from} คอลัมน์ (gridSpan) แต่ XML colspan=${it.to}`, `${at}: column merge differs — Word spans ${it.from} column(s), XML colspan=${it.to}`);
-        if (it.sub === 'rowspan') return tx(`${at}: การผสานแถวไม่ตรง — Word สูง ${it.from} แถว (vMerge) แต่ XML rowspan=${it.to}`, `${at}: row merge differs — Word spans ${it.from} row(s), XML rowspan=${it.to}`);
-        if (it.sub === 'merged') return tx(`${at}: ใน XML เซลล์นี้ถูกรวมเข้ากับเซลล์แถว ${it.xr} คอลัมน์ ${it.xc} (colspan=${it.xcs}, rowspan=${it.xrs}) แต่ใน Word เป็นเซลล์แยก: “${it.from}”`, `${at}: in the XML this cell is merged into the cell at row ${it.xr}, column ${it.xc} (colspan=${it.xcs}, rowspan=${it.xrs}); in Word it is separate: “${it.from}”`);
-        if (it.sub === 'shift') return tx(`${it.name} แถว ${it.r}: เซลล์ในแถวนี้ของ XML เลื่อนไป${it.d > 0 ? 'ทางขวา' : 'ทางซ้าย'} ${Math.abs(it.d)} คอลัมน์ — มักเกิดจาก rowspan/colspan ของเซลล์ด้านบนหรือด้านซ้ายไม่ตรงกับ Word`, `${it.name} row ${it.r}: the XML cells in this row are shifted ${Math.abs(it.d)} column(s) to the ${it.d > 0 ? 'right' : 'left'} — usually a rowspan/colspan above or to the left that differs from Word`);
-        if (it.sub === 'nocell') return tx(`${at}: ไม่มีเซลล์นี้ใน XML: “${it.from}”`, `${at}: this cell is missing from the XML: “${it.from}”`);
-        return tx(`${at}: XML มีเซลล์เกิน: “${it.to}”`, `${at}: the XML has an extra cell: “${it.to}”`);
+        const at = tx(`${it.name} แถว ${it.r} คอลัมน์ ${it.c}`, `${it.name} row ${it.r}, col ${it.c}`);
+        if (it.sub === 'colspan') return tx(`${at}: การผสานคอลัมน์ไม่ตรง — Word กว้าง ${it.from} คอลัมน์ (gridSpan) แต่ XML colspan=${it.to}`, `${at}: colspan=${it.to} → colspan=${it.from}`);
+        if (it.sub === 'rowspan') return tx(`${at}: การผสานแถวไม่ตรง — Word สูง ${it.from} แถว (vMerge) แต่ XML rowspan=${it.to}`, `${at}: rowspan=${it.to} → rowspan=${it.from}`);
+        if (it.sub === 'merged') return tx(`${at}: ใน XML เซลล์นี้ถูกรวมเข้ากับเซลล์แถว ${it.xr} คอลัมน์ ${it.xc} (colspan=${it.xcs}, rowspan=${it.xrs}) แต่ใน Word เป็นเซลล์แยก: “${it.from}”`, `${at}: split “${it.from}” out of the merged cell at row ${it.xr}, col ${it.xc} (colspan=${it.xcs}, rowspan=${it.xrs})`);
+        if (it.sub === 'shift') return tx(`${it.name} แถว ${it.r}: เซลล์ในแถวนี้ของ XML เลื่อนไป${it.d > 0 ? 'ทางขวา' : 'ทางซ้าย'} ${Math.abs(it.d)} คอลัมน์ — มักเกิดจาก rowspan/colspan ของเซลล์ด้านบนหรือด้านซ้ายไม่ตรงกับ Word`, `${it.name} row ${it.r}: cells shifted ${Math.abs(it.d)} col ${it.d > 0 ? 'right' : 'left'} (check rowspan/colspan above or left)`);
+        if (it.sub === 'nocell') return tx(`${at}: ไม่มีเซลล์นี้ใน XML: “${it.from}”`, `${at}: add cell “${it.from}”`);
+        return tx(`${at}: XML มีเซลล์เกิน: “${it.to}”`, `${at}: delete extra cell “${it.to}”`);
       }
-      case 'xfloat': return it.miss ? tx(`ไม่พบ ${it.from} ในไฟล์ XML`, `${it.from} was not found in the XML`) : tx(`ไฟล์ XML มี ${it.from} ที่ไม่มีใน Word`, `The XML has ${it.from}, which is not in Word`);
-      case 'xsec': return it.miss ? tx(`ส่วน “${it.from}” ไม่มีในไฟล์ XML`, `The section “${it.from}” is missing from the XML`) : tx(`ไฟล์ XML มีส่วนที่ไม่มีใน Word: “${it.to}”`, `The XML has a section that is not in Word: “${it.to}”`);
+      case 'xfloat': return it.miss ? tx(`ไม่พบ ${it.from} ในไฟล์ XML`, `add ${it.from} (missing)`) : tx(`ไฟล์ XML มี ${it.from} ที่ไม่มีใน Word`, `delete ${it.from} (not in Word)`);
+      case 'xsec': return it.miss ? tx(`ส่วน “${it.from}” ไม่มีในไฟล์ XML`, `add section “${it.from}”`) : tx(`ไฟล์ XML มีส่วนที่ไม่มีใน Word: “${it.to}”`, `delete section “${it.to}” (not in Word)`);
       case 'xlink': {
         const q = `“${it.from}”`;
-        if (it.sub === 'dupid') return tx(`id="${it.from}" ซ้ำกัน ${it.to} ที่ในไฟล์ XML ลิงก์ที่ชี้ไป id นี้จะไปผิดที่ได้`, `id="${it.from}" occurs ${it.to} times in the XML; links to it may go to the wrong place`);
-        if (it.sub === 'norid') return it.to ? tx(`ลิงก์ ${q} ชี้ไปที่ rid="${it.to}" ซึ่งไม่มีในไฟล์ XML`, `The link ${q} points to rid="${it.to}", which does not exist in the XML`) : tx(`ลิงก์ ${q} ไม่มี rid`, `The link ${q} has no rid`);
-        if (it.sub === 'type') return tx(`ลิงก์ ${q} เป็น ref-type="${it.rt}" แต่ชี้ไปที่ <${it.tag}> (rid="${it.to}")`, `The link ${q} has ref-type="${it.rt}" but points to a <${it.tag}> (rid="${it.to}")`);
-        if (it.sub === 'label') return tx(`ลิงก์ ${q} ชี้ไปที่ “${it.lab}” (rid="${it.to}") เลขไม่ตรงกัน`, `The link ${q} points to “${it.lab}” (rid="${it.to}"); the numbers differ`);
-        if (it.sub === 'unlinked') return tx(`${q} ใน XML เป็นข้อความธรรมดา ไม่ได้ลิงก์ด้วย <xref>`, `${q} is plain text in the XML, not linked with <xref>`);
+        if (it.sub === 'dupid') return tx(`id="${it.from}" ซ้ำกัน ${it.to} ที่ในไฟล์ XML ลิงก์ที่ชี้ไป id นี้จะไปผิดที่ได้`, `id="${it.from}" used ${it.to} times; make it unique`);
+        if (it.sub === 'norid') return it.to ? tx(`ลิงก์ ${q} ชี้ไปที่ rid="${it.to}" ซึ่งไม่มีในไฟล์ XML`, `link ${q}: rid="${it.to}" does not exist`) : tx(`ลิงก์ ${q} ไม่มี rid`, `link ${q}: add rid`);
+        if (it.sub === 'type') return tx(`ลิงก์ ${q} เป็น ref-type="${it.rt}" แต่ชี้ไปที่ <${it.tag}> (rid="${it.to}")`, `link ${q}: ref-type="${it.rt}" but rid="${it.to}" is a <${it.tag}>`);
+        if (it.sub === 'label') return tx(`ลิงก์ ${q} ชี้ไปที่ “${it.lab}” (rid="${it.to}") เลขไม่ตรงกัน`, `link ${q} goes to “${it.lab}” (rid="${it.to}"); fix the rid`);
+        if (it.sub === 'unlinked') return tx(`${q} ใน XML เป็นข้อความธรรมดา ไม่ได้ลิงก์ด้วย <xref>`, `add <xref> to ${q}`);
         return it.sub;
       }
       case 'xstruct': {
         const E0 = eqName(it);
         switch (it.sub) {
-          case 'dispblock': return tx(`${E0}: <mml:math> ใน <disp-formula> ไม่มี display="block" จึงแสดงแบบสมการในบรรทัด (เศษส่วนเล็ก ขอบเขตของ ∑ อยู่ข้าง) → ใส่ display="block"`, `${E0}: the <mml:math> in this <disp-formula> has no display="block", so it renders as inline math (small fractions, ∑ limits at the side) → add display="block"`);
-          case 'inlineblock': return tx('สมการในบรรทัด: <mml:math> ใน <inline-formula> มี display="block" จึงแสดงเป็นสมการแยกบรรทัด → เอา display="block" ออก', 'Inline equation: the <mml:math> in this <inline-formula> has display="block", so it renders as a display equation → remove display="block"');
-          case 'noid': return tx(`${E0}: <disp-formula> นี้ไม่มี id ทั้งที่สมการอื่นมี จึงลิงก์มาที่สมการนี้ไม่ได้`, `${E0}: this <disp-formula> has no id, although the other equations do, so it cannot be linked to`);
-          case 'list': { const F = { bullet: tx('สัญลักษณ์หัวข้อย่อย (bullet)', 'bullets'), decimal: tx('ตัวเลข 1. 2. 3.', 'numbers 1. 2. 3.'), lowerLetter: 'a. b. c.', upperLetter: 'A. B. C.', lowerRoman: 'i. ii. iii.', upperRoman: 'I. II. III.' }; return tx(`รายการ: Word ใช้${F[it.from] || it.from} แต่ XML ใส่ list-type="${it.to}" → ควรเป็น list-type="${it.want}"`, `List: Word uses ${F[it.from] || it.from} but the XML has list-type="${it.to}" → should be list-type="${it.want}"`); }
-          case 'listsym': return tx(`รายการ: Word ใช้สัญลักษณ์ “${it.from}” แต่ XML ใส่ list-type="bullet" ซึ่งจะแสดงเป็น • → ควรเป็น list-type="simple" และใส่สัญลักษณ์ใน <label> หรือพิมพ์ไว้หน้าข้อความ`, `List: Word uses the symbol “${it.from}” but the XML has list-type="bullet", which shows • → use list-type="simple" with the symbol in <label> or typed before the text`);
-          case 'listnosym': return tx(`รายการ: Word ใช้สัญลักษณ์ “${it.from}” แต่รายการ list-type="simple" ใน XML ไม่มีสัญลักษณ์ (ไม่มี <label> และไม่ได้พิมพ์ไว้หน้าข้อความ)`, `List: Word uses the symbol “${it.from}” but this list-type="simple" list in the XML shows no symbol (no <label>, nothing typed before the text)`);
-          case 'doi': return tx(`DOI ของบทความ “${it.from}” ไม่ตรงกับ volume ${it.vol}, issue ${it.iss}, elocation-id ${it.eloc} ใน XML (ควรเป็น 10.3390/${it.to})`, `The article DOI “${it.from}” does not match volume ${it.vol}, issue ${it.iss}, elocation-id ${it.eloc} in the XML (expected 10.3390/${it.to})`);
-          case 'date': return tx(`วันที่ใน XML เรียงผิด: ${it.to} มาก่อน ${it.from}`, `Dates in the XML are out of order: ${it.to} is before ${it.from}`);
-          case 'baddate': return tx(`วันที่ ${it.from} ใน XML ไม่ถูกต้อง (${it.to})`, `The ${it.from} date in the XML is not a valid date (${it.to})`);
-          case 'cyear': return tx(`ปีลิขสิทธิ์ไม่ตรง: Word © ${it.from} แต่ XML <copyright-year> ${it.to}`, `Copyright year differs: Word © ${it.from}, XML <copyright-year> ${it.to}`);
-          case 'cstmt': return tx(`ปีใน <copyright-statement> (© ${it.from}) ไม่ตรงกับ <copyright-year> ${it.to}`, `The year in <copyright-statement> (© ${it.from}) differs from <copyright-year> ${it.to}`);
-          case 'cpub': return tx(`<copyright-year> ${it.to} ไม่ตรงกับปีที่ตีพิมพ์ใน XML (${it.from})`, `<copyright-year> ${it.to} differs from the publication year in the XML (${it.from})`);
-          case 'graphic': return tx(`${it.from}: ไฟล์รูปที่ลิงก์ไว้คือ “${it.to}” ซึ่งเป็นเลขรูปอื่น (ควรลงท้าย ${it.want})`, `${it.from}: the linked image is “${it.to}”, which is another figure's number (expected …${it.want})`);
-          case 'graphicid': return tx(`${it.from}: ไฟล์รูป “${it.to}” ไม่ได้ขึ้นต้นด้วยรหัสบทความนี้ (${it.want})`, `${it.from}: the image file “${it.to}” does not start with this article's id (${it.want})`);
-          case 'extlink': return tx(`ลิงก์ใน XML แสดง “${it.from}” แต่ชี้ไปที่ “${it.to}”`, `A link in the XML shows “${it.from}” but points to “${it.to}”`);
+          case 'dispblock': return tx(`${E0}: <mml:math> ใน <disp-formula> ไม่มี display="block" จึงแสดงแบบสมการในบรรทัด (เศษส่วนเล็ก ขอบเขตของ ∑ อยู่ข้าง) → ใส่ display="block"`, `${E0}: add display="block" to <mml:math>`);
+          case 'inlineblock': return tx('สมการในบรรทัด: <mml:math> ใน <inline-formula> มี display="block" จึงแสดงเป็นสมการแยกบรรทัด → เอา display="block" ออก', 'Inline equation: remove display="block"');
+          case 'noid': return tx(`${E0}: <disp-formula> นี้ไม่มี id ทั้งที่สมการอื่นมี จึงลิงก์มาที่สมการนี้ไม่ได้`, `${E0}: add an id to <disp-formula>`);
+          case 'list': { const F = { bullet: tx('สัญลักษณ์หัวข้อย่อย (bullet)', 'bullets'), decimal: tx('ตัวเลข 1. 2. 3.', 'numbers 1. 2. 3.'), lowerLetter: 'a. b. c.', upperLetter: 'A. B. C.', lowerRoman: 'i. ii. iii.', upperRoman: 'I. II. III.' }; return tx(`รายการ: Word ใช้${F[it.from] || it.from} แต่ XML ใส่ list-type="${it.to}" → ควรเป็น list-type="${it.want}"`, `List: list-type="${it.to}" → "${it.want}" (Word uses ${F[it.from] || it.from})`); }
+          case 'listsym': return tx(`รายการ: Word ใช้สัญลักษณ์ “${it.from}” แต่ XML ใส่ list-type="bullet" ซึ่งจะแสดงเป็น • → ควรเป็น list-type="simple" และใส่สัญลักษณ์ใน <label> หรือพิมพ์ไว้หน้าข้อความ`, `List: list-type="bullet" → "simple", with “${it.from}” in <label>`);
+          case 'listnosym': return tx(`รายการ: Word ใช้สัญลักษณ์ “${it.from}” แต่รายการ list-type="simple" ใน XML ไม่มีสัญลักษณ์ (ไม่มี <label> และไม่ได้พิมพ์ไว้หน้าข้อความ)`, `List: add “${it.from}” in <label> (list-type="simple" shows no symbol)`);
+          case 'doi': return tx(`DOI ของบทความ “${it.from}” ไม่ตรงกับ volume ${it.vol}, issue ${it.iss}, elocation-id ${it.eloc} ใน XML (ควรเป็น 10.3390/${it.to})`, `Article DOI “${it.from}” → 10.3390/${it.to} (volume ${it.vol}, issue ${it.iss}, elocation-id ${it.eloc})`);
+          case 'date': return tx(`วันที่ใน XML เรียงผิด: ${it.to} มาก่อน ${it.from}`, `Dates out of order: ${it.to} before ${it.from}`);
+          case 'baddate': return tx(`วันที่ ${it.from} ใน XML ไม่ถูกต้อง (${it.to})`, `Invalid ${it.from} date (${it.to})`);
+          case 'cyear': return tx(`ปีลิขสิทธิ์ไม่ตรง: Word © ${it.from} แต่ XML <copyright-year> ${it.to}`, `<copyright-year> ${it.to} → ${it.from} (Word ©)`);
+          case 'cstmt': return tx(`ปีใน <copyright-statement> (© ${it.from}) ไม่ตรงกับ <copyright-year> ${it.to}`, `<copyright-statement> © ${it.from} ≠ <copyright-year> ${it.to}`);
+          case 'cpub': return tx(`<copyright-year> ${it.to} ไม่ตรงกับปีที่ตีพิมพ์ใน XML (${it.from})`, `<copyright-year> ${it.to} ≠ publication year ${it.from}`);
+          case 'graphic': return tx(`${it.from}: ไฟล์รูปที่ลิงก์ไว้คือ “${it.to}” ซึ่งเป็นเลขรูปอื่น (ควรลงท้าย ${it.want})`, `${it.from}: image “${it.to}” → …${it.want}`);
+          case 'graphicid': return tx(`${it.from}: ไฟล์รูป “${it.to}” ไม่ได้ขึ้นต้นด้วยรหัสบทความนี้ (${it.want})`, `${it.from}: image “${it.to}” must start with ${it.want}`);
+          case 'extlink': return tx(`ลิงก์ใน XML แสดง “${it.from}” แต่ชี้ไปที่ “${it.to}”`, `Link shows “${it.from}” but goes to “${it.to}”`);
           case 'syntax': return it.from;
-          case 'email': return tx(`อีเมล “${it.from}” ใน XML รูปแบบไม่ถูกต้อง`, `The email “${it.from}” in the XML is not a valid address`);
-          case 'char': return tx(`XML มีอักขระที่แสดงเป็นกล่องหรือมองไม่เห็น (${it.from}) ใน “${it.to}”`, `The XML has characters that show as boxes or nothing (${it.from}) in “${it.to}”`);
+          case 'email': return tx(`อีเมล “${it.from}” ใน XML รูปแบบไม่ถูกต้อง`, `Invalid email “${it.from}”`);
+          case 'char': return tx(`XML มีอักขระที่แสดงเป็นกล่องหรือมองไม่เห็น (${it.from}) ใน “${it.to}”`, `Remove box/invisible characters (${it.from}) in “${it.to}”`);
         }
         return it.sub;
       }
       case 'xsurname': { const W = it.where === 'ref' ? 'Reference' : it.where === 'editor' ? 'Academic editor' : 'Author';
-        return it.sub === 'collab' ? tx(`${W}: “${it.from}” อยู่ใน <name><surname> แต่เป็นชื่อกลุ่มหรือองค์กร ให้ใช้ <collab>${it.from}</collab>`, `${W}: “${it.from}” is in <name><surname> but is a group or organisation name → use <collab>${it.from}</collab>`)
-          : tx(`${W}: “${it.from}” มีแค่ <surname> ไม่มี <given-names> ถูกถ้าเป็นคนที่มีชื่อคำเดียว ถ้าเป็นบริษัท กลุ่ม หรือองค์กร ให้ใช้ <collab>`, `${W}: “${it.from}” has only a <surname>, no <given-names>. This is right for a person known by one name; a company, group or organisation goes in <collab>${it.from}</collab>`); }
-      case 'xrefmiss': return tx(`รายการอ้างอิงที่ ${it.from} ไม่มีในไฟล์ XML`, `Reference ${it.from} is missing from the XML`);
-      case 'xrefadd': return tx(`ไฟล์ XML มีรายการอ้างอิงเกิน (ลำดับที่ ${it.from}): “${it.to}”`, `The XML has an extra reference (no. ${it.from}): “${it.to}”`);
-      case 'xrefmove': return tx(`อ้างอิง: ลำดับไม่ตรง — “${it.from}” ใน Word อยู่${it.wAfter ? `หลัง “${it.wAfter}”` : 'ต้นรายการ'} แต่ใน XML อยู่${it.xAfter ? `หลัง “${it.xAfter}”` : 'ต้นรายการ'}`, `Reference: order differs — “${it.from}” comes ${it.wAfter ? `after “${it.wAfter}”` : 'first'} in Word but ${it.xAfter ? `after “${it.xAfter}”` : 'first'} in the XML`);
-      case 'xrefswap': if (it.sub === 'pos') return tx(`ลำดับรายการอ้างอิงไม่ตรง: อ้างอิง ${it.from} อยู่เป็นรายการที่ ${it.to} ในไฟล์ XML (<ref> อยู่ผิดตำแหน่ง)`, `Reference list order differs: reference ${it.from} is entry ${it.to} in the XML (the <ref> is out of place)`);
-        return tx(`ลำดับรายการอ้างอิงไม่ตรง: อ้างอิงลำดับที่ ${it.from} ใน Word อยู่ลำดับที่ ${it.to} ใน XML`, `Reference list order differs: reference ${it.from} in Word is number ${it.to} in the XML`);
-      case 'xrefnum': return tx(`เลขลำดับอ้างอิงไม่ตรง: Word ${it.from} → XML ${it.to}`, `Reference number differs: Word ${it.from} → XML ${it.to}`);
+        return it.sub === 'collab' ? tx(`${W}: “${it.from}” อยู่ใน <name><surname> แต่เป็นชื่อกลุ่มหรือองค์กร ให้ใช้ <collab>${it.from}</collab>`, `${W} “${it.from}”: <surname> → <collab>${it.from}</collab>`)
+          : tx(`${W}: “${it.from}” มีแค่ <surname> ไม่มี <given-names> ถูกถ้าเป็นคนที่มีชื่อคำเดียว ถ้าเป็นบริษัท กลุ่ม หรือองค์กร ให้ใช้ <collab>`, `${W} “${it.from}”: surname only; if a group or company, use <collab>`); }
+      case 'xrefmiss': return tx(`รายการอ้างอิงที่ ${it.from} ไม่มีในไฟล์ XML`, `add reference ${it.from}`);
+      case 'xrefadd': return tx(`ไฟล์ XML มีรายการอ้างอิงเกิน (ลำดับที่ ${it.from}): “${it.to}”`, `delete extra reference no. ${it.from}: “${it.to}”`);
+      case 'xrefmove': return tx(`อ้างอิง: ลำดับไม่ตรง — “${it.from}” ใน Word อยู่${it.wAfter ? `หลัง “${it.wAfter}”` : 'ต้นรายการ'} แต่ใน XML อยู่${it.xAfter ? `หลัง “${it.xAfter}”` : 'ต้นรายการ'}`, `Reference order: “${it.from}” goes ${it.wAfter ? `after “${it.wAfter}”` : 'first'} (as in Word)`);
+      case 'xrefswap': if (it.sub === 'pos') return tx(`ลำดับรายการอ้างอิงไม่ตรง: อ้างอิง ${it.from} อยู่เป็นรายการที่ ${it.to} ในไฟล์ XML (<ref> อยู่ผิดตำแหน่ง)`, `Reference order: reference ${it.from} is entry ${it.to}; move the <ref>`);
+        return tx(`ลำดับรายการอ้างอิงไม่ตรง: อ้างอิงลำดับที่ ${it.from} ใน Word อยู่ลำดับที่ ${it.to} ใน XML`, `Reference order: Word no. ${it.from} is no. ${it.to} here`);
+      case 'xrefnum': return tx(`เลขลำดับอ้างอิงไม่ตรง: Word ${it.from} → XML ${it.to}`, `Reference number ${it.to} → ${it.from}`);
     }
     return it.kind;
   };
   const XCHECK = ['xspace', 'xmathtype', 'xmove'];
-  const lineTag = it => it.xline ? tx(` [XML บรรทัด ${it.xline}]`, ` [XML line ${it.xline}]`) : '';
-  const findings = items.map(it => ({ P: it.P, s: it.s, e: it.e, sev: XCHECK.includes(it.kind) || it.check ? 'check' : 'error', cat: it.kind, sec: '', msg: msg(it) + lineTag(it), rule: '', _it: it }));
+  const withLine = (it, m) => { const eq = /^(?:Eq\.|Equation\b)/.test(m); return (it.xline ? `XML line ${it.xline}${eq ? ', ' : ': '}` : eq ? 'XML ' : 'XML: ') + m; };
+  const findings = items.map(it => ({ P: it.P, s: it.s, e: it.e, sev: XCHECK.includes(it.kind) || it.check ? 'check' : 'error', cat: it.kind, sec: '', msg: withLine(it, msg(it)), rule: '', _it: it }));
   findings.sort((a, b) => a.P.idx - b.P.idx || a.s - b.s);
   let blob = null;
   if (findings.length) {
