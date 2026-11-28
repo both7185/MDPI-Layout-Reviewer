@@ -6,7 +6,7 @@ async function compareXml(docxBuf, xmlText, opts) {
   const M = buildModel(O.files);
   X_MS = M.S; xMtPrep(M.paras);
   try { const sx = await (O.zip.file((O.dir || 'word/') + 'settings.xml') || O.zip.file('word/settings.xml'))?.async('string'); const nl = sx && sx.match(/<m:naryLim\b[^>]*m:val="([^"]+)"/), il = sx && sx.match(/<m:intLim\b[^>]*m:val="([^"]+)"/); X_LIM.nary = nl ? nl[1] : 'undOvr'; X_LIM.int = il ? il[1] : 'subSup'; } catch (e) { X_LIM.nary = 'undOvr'; X_LIM.int = 'subSup'; }
-  const { doc: X, lineOf } = xParse(typeof xmlText === 'string' ? xmlText : new TextDecoder().decode(xmlText), opts && opts.lang);
+  const { doc: X, lineOf, repairs } = xParse(typeof xmlText === 'string' ? xmlText : new TextDecoder().decode(xmlText), opts && opts.lang);
   const art = X.documentElement;
   if (!art || art.localName !== 'article') throw new Error(tx('ไฟล์ XML นี้ไม่ใช่ JATS (ไม่พบ <article>)', 'This XML is not JATS (no <article> element)'));
   const front = xFirst(art, 'front'), body = xFirst(art, 'body'), back = xFirst(art, 'back');
@@ -548,8 +548,7 @@ async function compareXml(docxBuf, xmlText, opts) {
 
   /* --- 4. back matter --- */
   const xBack = [];
-  const fst = meta ? xDesc(xFirst(meta, 'funding-group'), 'funding-statement')[0] : null;
-  if (fst) xBack.push({ key: 'funding', el: fst, build: out => { xSynth('Funding: ', out, { ignB: true, title: true }, fst); xStream(fst, out, xSt0()); } });
+  // Funding is not compared at all: not its text, funders or award numbers (Both, 2026-11-28)
   const unitOf = (el, title) => ({ key: xBackKey(title) || title.toLowerCase(), el, build: out => {
     const t = xFirst(el, 'title');
     for (let c = el.firstChild; c; c = c.nextSibling) {
@@ -574,6 +573,7 @@ async function compareXml(docxBuf, xmlText, opts) {
   });
   const usedB = new Set();
   dBackUnits.forEach(u => {
+    if (u.key === 'funding') return;
     const x = xBack.find(x => !usedB.has(x) && x.key === u.key) || xBack.find(x => !usedB.has(x) && (x.key.startsWith(u.key) || u.key.startsWith(x.key)));
     const firstP = (u.items.find(b => b.kind === 'p') || {}).p || (u.items[0].t && u.items[0].t.paras[0]);
     if (!x) { if (firstP) push({ kind: 'xsec', P: firstP, s: 0, e: Math.max(1, Math.min(firstP.text.length, (firstP.text.indexOf(':') + 1) || 40)), text: firstP.text, from: clip(firstP.text.split(':')[0]), miss: true }); return; }
@@ -800,18 +800,11 @@ async function compareXml(docxBuf, xmlText, opts) {
     if (hn !== tn) sPush(l, { kind: 'xstruct', sub: 'extlink', from: t, to: href, xline: xlineOf(l) }, t.length, t);
   });
   allEls.filter(e => e.localName === 'email').forEach(m => { const t = m.textContent.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)) sPush(m, { kind: 'xstruct', sub: 'email', from: t, xline: xlineOf(m) }, t.length, t); });
+  // the XML was not well-formed and was read after fixing these: each fix is an item, so it is corrected in the file
+  repairs.forEach(r => { const el = xElAtLine(X, lineOf, r.line); if (el) sPush(el, { kind: 'xstruct', sub: 'syntax', from: xRepairMsg(r), xline: r.line }, 1); });
   // names with only a <surname> (no <given-names>): its own check, “Surname-only names” (Both, 2026-11-28).
   // A person known by one name is tagged this way (XML guideline 4.2.3); a group or organisation belongs in <collab> (XML guideline 6.6 e)
   xSurnameOnly(X).forEach(n => sPush(n.el, { kind: 'xsurname', sub: n.org ? 'collab' : 'one', from: n.text, where: n.where, xline: xlineOf(n.el), check: !n.org }, n.text.length, n.text));
-  // funding: award numbers and funders listed in <award-group> appear in the Funding text
-  const fgp = meta ? xFirst(meta, 'funding-group') : null;
-  if (fgp) {
-    const nrm = s => s.replace(/\s+/g, ' ').trim().toLowerCase(); const stTxt = nrm(xDesc(fgp, 'funding-statement').map(e => e.textContent).join(' '));
-    if (stTxt) xDesc(fgp, 'award-group').forEach(ag => {
-      xDesc(ag, 'award-id').forEach(a => { const t = a.textContent.trim(); if (t && !stTxt.includes(nrm(t))) sPush(a, { kind: 'xstruct', sub: 'award', from: t, xline: xlineOf(a) }, 1); });
-      xDesc(ag, 'institution').forEach(a => { const t = a.textContent.trim(); if (t && !stTxt.includes(nrm(t))) sPush(a, { kind: 'xstruct', sub: 'funder', from: t, xline: xlineOf(a), check: true }, 1); });
-    });
-  }
   // characters that render as boxes or nothing: private-use (Symbol font leftovers), U+FFFD, control and zero-width characters
   const X_ODD = /[\uE000-\uF8FF\uFFFD\u0000-\u0008\u000B\u000C\u000E-\u001F\u200B\uFEFF]/g;
   { const w = X.createTreeWalker(art, 4); let n, k = 0; while ((n = w.nextNode()) && k < 20) { const sv = n.nodeValue; const odd = sv.match(X_ODD); if (!odd) continue; k++; const i0 = sv.search(X_ODD); sPush(n.parentNode, { kind: 'xstruct', sub: 'char', from: [...new Set(odd)].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(', '), to: sv.slice(Math.max(0, i0 - 20), i0 + 20).replace(X_ODD, '□').replace(/\s+/g, ' ').trim(), xline: xlineOf(n.parentNode) }, 1); } }
@@ -948,9 +941,8 @@ async function compareXml(docxBuf, xmlText, opts) {
           case 'graphic': return tx(`${it.from}: ไฟล์รูปที่ลิงก์ไว้คือ “${it.to}” ซึ่งเป็นเลขรูปอื่น (ควรลงท้าย ${it.want})`, `${it.from}: the linked image is “${it.to}”, which is another figure's number (expected …${it.want})`);
           case 'graphicid': return tx(`${it.from}: ไฟล์รูป “${it.to}” ไม่ได้ขึ้นต้นด้วยรหัสบทความนี้ (${it.want})`, `${it.from}: the image file “${it.to}” does not start with this article's id (${it.want})`);
           case 'extlink': return tx(`ลิงก์ใน XML แสดง “${it.from}” แต่ชี้ไปที่ “${it.to}”`, `A link in the XML shows “${it.from}” but points to “${it.to}”`);
+          case 'syntax': return it.from;
           case 'email': return tx(`อีเมล “${it.from}” ใน XML รูปแบบไม่ถูกต้อง`, `The email “${it.from}” in the XML is not a valid address`);
-          case 'award': return tx(`Funding: เลขทุน “${it.from}” ใน <award-id> ไม่มีในข้อความ Funding`, `Funding: the award number “${it.from}” in <award-id> is not in the Funding text`);
-          case 'funder': return tx(`Funding: ผู้ให้ทุน “${it.from}” ใน <funding-source> ไม่มีในข้อความ Funding`, `Funding: the funder “${it.from}” in <funding-source> is not in the Funding text`);
           case 'char': return tx(`XML มีอักขระที่แสดงเป็นกล่องหรือมองไม่เห็น (${it.from}) ใน “${it.to}”`, `The XML has characters that show as boxes or nothing (${it.from}) in “${it.to}”`);
         }
         return it.sub;
