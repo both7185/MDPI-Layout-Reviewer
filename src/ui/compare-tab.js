@@ -18,8 +18,8 @@
     const pick = f => { if(!f) return; let slot = k;
       // an .xml file always means XML ↔ Word mode, and always goes in the bottom slot
       if(/\.xml$/i.test(f.name)){ if(curMode()!=='xml'){ $('cmode-xml').checked = true; setModeUI(); } slot = 'd'; }
-      else if(!/\.docx$/i.test(f.name)){ status(curMode()==='xml' ? 'Only a .docx file (top slot) and an .xml file (bottom slot) are supported.' : 'Only .docx files are supported.', true); return; }
-      else if(k==='d' && curMode()==='xml'){ if(files.o){ status('The bottom slot takes only an .xml (JATS) file. Put the Word file in the top slot.', true); return; } slot = 'o'; }
+      else if(!/\.docx$/i.test(f.name)){ status(curMode()==='xml' ? 'Only .docx (top) and .xml (bottom) files.' : 'Only .docx files.', true); return; }
+      else if(k==='d' && curMode()==='xml'){ if(files.o){ status('Bottom slot: .xml (JATS) only. Put the Word file in the top slot.', true); return; } slot = 'o'; }
       files[slot]=f; $('fname-'+slot).textContent = f.name + ' · ' + Math.round(f.size/1024).toLocaleString('en-US') + ' KB'; $('cmp-run').disabled = !(files.o && files.d); status(''); };
     drop.addEventListener('click', ()=> inp.click());
     drop.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); inp.click(); }});
@@ -51,7 +51,7 @@
   const KIND = { th:{ cellmiss:'Table value missing', celladd:'Table value added', para:'Paragraph missing', missing:'Text missing', number:'Number changed', cite:'Citation changed/missing', symbol:'Symbol changed/missing', format:'Superscript/subscript changed', changed:'Wording changed', inserted:'Text added in Done', table:'Table structure changed', refmiss:'Reference missing', refnew:'New reference', reorder:'Moved', math:'Equation missing', image:'Image not found' }, en:{ cellmiss:'Table value missing', celladd:'Table value added', para:'Paragraph missing', missing:'Text missing', number:'Number changed', cite:'Citation changed/missing', symbol:'Symbol changed/missing', format:'Superscript/subscript changed', changed:'Wording changed', inserted:'Text added in Done', table:'Table structure changed', refmiss:'Reference missing', refnew:'New reference', reorder:'Moved', math:'Equation missing', image:'Image not found' } };
   $('cmp-run').addEventListener('click', async ()=>{
     if(!(files.o && files.d)) return;
-    if(typeof JSZip==='undefined'){ status('The file-reading library did not load. Try reloading the page.', true); return; }
+    if(typeof JSZip==='undefined'){ status('The file reader did not load. Reload the page.', true); return; }
     $('cmp-run').disabled = true; $('cmp-run').classList.add('busy'); status('Comparing…');
     try{
       const lang = 'en';
@@ -61,9 +61,9 @@
       outName = files.o.name.replace(/\.docx$/i,'') + (cmode === 'xml' ? '_xml-compare.docx' : cmode === 'ref' ? '_ref-compare.docx' : '_missing-in-done.docx');
       filter = 'all'; render(); UIX.reveal($('cmp-results'));
       const xs = res.xmlStats, same = xs && xs.tok ? xs.same / xs.tok : 1;
-      if (cmode === 'xml' && same < 0.5) { status(`The Word and XML files look like different articles: only ${Math.round(same * 100)}% of the content matches (${res.items.length} differences). Check that you chose the right pair of files.`, true); } else
-      status(cmode === 'xml' ? (res.items.length ? `Found ${res.items.length} places where the XML differs from Word.` : 'The XML matches Word everywhere it was checked.') : res.items.length ? `Found ${res.items.length} items to check.` : 'No lost content found.');
-    }catch(e){ console.error(e); status('The comparison failed: ' + (e && e.message || e), true); }
+      if (cmode === 'xml' && same < 0.5) { status(`Different articles? Only ${Math.round(same * 100)}% matches (${res.items.length} differences). Check the file pair.`, true); } else
+      status(cmode === 'xml' ? (res.items.length ? `${res.items.length} differences from Word.` : 'The XML matches Word.') : res.items.length ? `${res.items.length} differences from the Original.` : 'No lost content.');
+    }catch(e){ console.error(e); status('Compare failed: ' + (e && e.message || e), true); }
     finally{ $('cmp-run').disabled = false; $('cmp-run').classList.remove('busy'); }
   });
   function ctx(it){
@@ -111,8 +111,8 @@
       let img = '';
       if(it.img && /^(png|jpe?g|gif|webp|bmp|svg)$/.test(it.img.ext)){ const u = URL.createObjectURL(new Blob([it.img.bytes], {type: it.img.ext==='svg'?'image/svg+xml':'image/'+(it.img.ext==='jpg'?'jpeg':it.img.ext)})); urls.push(u); img = `<img src="${u}" alt="${esc(it.img.name)}">`; }
       const sevCls = res.mode === 'xml' ? (it.kind==='xfmt' || it.kind==='xmathfmt' || it.kind==='xstretch' || it.kind==='xmathsp' ? 'number' : it.sev==='check' ? 'check' : 'error') : ['number','cite','symbol','format'].includes(it.kind) ? 'number' : (['changed','image','inserted','table','refnew','reorder','celladd'].includes(it.kind) ? 'check' : 'error');
-      return `<div class="item ${sevCls}"><div class="meta"><span class="sev ${sevCls}">${esc(K[it.kind]||it.kind)}</span>${it.para!=null?`<span>¶${it.para+1}</span>`:`<span>${esc(it.label||'')}</span>`}${it.xline?`<span>XML line ${it.xline}</span>`:''}</div><div class="msg">${UIX.msgHtml(it.msg)}</div>${it.kind!=='image'&&it.kind!=='math'?`<div class="ctx">${ctx(it)}</div>`:''}${img}</div>`;
-    }).join('') + (list.length>800 ? `<p class="note">Showing the first 800 of ${list.length} items. Pick a category above to see the rest.</p>` : '') : `<p class="note">${filter==='all' ? (res.mode==='xml' ? 'No places where the XML differs from Word.' : 'No content from the Original is missing from the Done file.') : 'No items in this category.'}</p>`;
+      return `<div class="item ${sevCls}"><div class="meta"><span class="sev ${sevCls}">${esc(K[it.kind]||it.kind)}</span>${it.para!=null?`<span>¶${it.para+1}</span>`:`<span>${esc(it.label||'')}</span>`}${it.xline?`<span>XML line ${it.xline}</span>`:''}</div><div class="msg">${UIX.msgHtml(it.xline ? it.msg.replace(/^XML line [\d,]+(?:: |, )/, '') : it.msg)}</div>${it.kind!=='image'&&it.kind!=='math'?`<div class="ctx">${ctx(it)}</div>`:''}${img}</div>`;
+    }).join('') + (list.length>800 ? `<p class="note">First 800 of ${list.length} shown. Pick a category for the rest.</p>` : '') : `<p class="note">${filter==='all' ? (res.mode==='xml' ? 'The XML matches Word.' : 'No lost content.') : 'No items in this category.'}</p>`;
     $('cmp-dl').hidden = !res.blob;
     $('cmp-dl').textContent = res.mode==='xml' ? 'Download Word with comments' : 'Download Original with comments';
     $('cmp-title').textContent = res.mode==='xml' ? 'XML ↔ Word results' : 'Comparison results';

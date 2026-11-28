@@ -91,7 +91,7 @@ async function compareDocx(origBuf, doneBuf, opts) {
       const k = Il.findIndex(x => x.t !== d.t && x.t.toLowerCase() === d.t.toLowerCase() || (x.t.length === 1 && d.t.length === 1 && !GREEK_RE.test(x.t)));
       if (k < 0) continue;
       const toRaw = Il[k].raw, look = LOOK[toRaw];
-      missTok++; items.push({ kind: 'changed', P: d.P, s: d.s, e: d.e, text: d.src, from: d.src.slice(d.s, d.e), to: look ? tx(`${toRaw} (อักษรกรีกตัวใหญ่ ดูเหมือน “${look}”)`, `${toRaw} (Greek capital letter that looks like “${look}”)`) : toRaw });
+      missTok++; items.push({ kind: 'changed', P: d.P, s: d.s, e: d.e, text: d.src, from: d.src.slice(d.s, d.e), to: look ? tx(`${toRaw} (อักษรกรีกตัวใหญ่ ดูเหมือน “${look}”)`, `${toRaw} (Greek capital, looks like “${look}”)`) : toRaw });
       Dl = Dl.filter(x => x !== d); Il.splice(k, 1);
     }
     const usedI = new Set();
@@ -254,7 +254,7 @@ async function compareDocx(origBuf, doneBuf, opts) {
         missTok++;
         const toRaw = (bestRaw || best)[k];
         const look = { 'Α': 'A', 'Β': 'B', 'Ε': 'E', 'Ζ': 'Z', 'Η': 'H', 'Ι': 'I', 'Κ': 'K', 'Μ': 'M', 'Ν': 'N', 'Ο': 'O', 'Ρ': 'P', 'Τ': 'T', 'Υ': 'Y', 'Χ': 'X' }[toRaw];
-        items.push({ kind: 'changed', P: u.P, s: g.s, e: g.e, text: u.text, label: u.label, from: u.text.slice(g.s, g.e), to: look ? tx(`${toRaw} (อักษรกรีกตัวใหญ่ ดูเหมือน “${look}”)`, `${toRaw} (Greek capital letter that looks like “${look}”)`) : toRaw });
+        items.push({ kind: 'changed', P: u.P, s: g.s, e: g.e, text: u.text, label: u.label, from: u.text.slice(g.s, g.e), to: look ? tx(`${toRaw} (อักษรกรีกตัวใหญ่ ดูเหมือน “${look}”)`, `${toRaw} (Greek capital, looks like “${look}”)`) : toRaw });
         run = run.filter(t => t !== g); best = best.filter((_, ix) => ix !== k); if (bestRaw) bestRaw = bestRaw.filter((_, ix) => ix !== k);
       }
       if (!run.length || run.every(t => CMP_NOISE.has(t.t))) continue;
@@ -424,7 +424,7 @@ async function compareDocx(origBuf, doneBuf, opts) {
         let Il = I0.filter((_, ix) => !used.has(ix));
         D0 = []; I0 = [];
         // a Greek letter whose case changed (α → Α, which reads as “A”) is its own item
-        Dl = Dl.filter(d => { if (!GREEK_RE.test(d.t)) return true; const k = Il.findIndex(x => x.t !== d.t && x.t.toLowerCase() === d.t.toLowerCase()); if (k < 0) return true; const toRaw = Il[k].raw, look = LOOK[toRaw]; items.push({ kind: 'changed', P: d.P, s: d.s, e: d.e, text: d.src, from: d.src.slice(d.s, d.e), to: look ? tx(`${toRaw} (อักษรกรีกตัวใหญ่ ดูเหมือน “${look}”)`, `${toRaw} (Greek capital letter that looks like “${look}”)`) : toRaw }); Il.splice(k, 1); return false; });
+        Dl = Dl.filter(d => { if (!GREEK_RE.test(d.t)) return true; const k = Il.findIndex(x => x.t !== d.t && x.t.toLowerCase() === d.t.toLowerCase()); if (k < 0) return true; const toRaw = Il[k].raw, look = LOOK[toRaw]; items.push({ kind: 'changed', P: d.P, s: d.s, e: d.e, text: d.src, from: d.src.slice(d.s, d.e), to: look ? tx(`${toRaw} (อักษรกรีกตัวใหญ่ ดูเหมือน “${look}”)`, `${toRaw} (Greek capital, looks like “${look}”)`) : toRaw }); Il.splice(k, 1); return false; });
         if (!Dl.length && !Il.length) return;
         const span = arr => { const same = arr.filter(x => x.P === arr[0].P); return [same[0].s, same[same.length - 1].e, same[0].src]; };
         if (Dl.length) {
@@ -446,30 +446,30 @@ async function compareDocx(origBuf, doneBuf, opts) {
   // ---- findings for comments in the original ----
   const msg = it => {
     switch (it.kind) {
-      case 'refmiss': return tx('ไม่พบรายการอ้างอิงนี้ในไฟล์ Done (หายไปทั้งรายการ)', 'This reference was not found in the Done file (removed)');
-      case 'refnew': return tx(`ไฟล์ Done มีรายการอ้างอิงใหม่ (ลำดับที่ ${it.pos}) ${it.after ? 'ต่อจากรายการนี้' : 'ก่อนรายการนี้'}: “${it.to}”`, `The Done file has a new reference (no. ${it.pos}) ${it.after ? 'after' : 'before'} this one: “${it.to}”`);
-      case 'reorder': return tx(`รายการนี้ย้ายลำดับ: ต้นฉบับลำดับที่ ${it.from} → Done ลำดับที่ ${it.to}`, `This reference moved: Original no. ${it.from} → Done no. ${it.to}`);
-      case 'para': return tx(`ไม่พบย่อหน้านี้ในไฟล์ Done (หายไปหรือถูกเขียนใหม่ทั้งย่อหน้า)`, 'This paragraph was not found in the Done file (removed or completely rewritten)');
-      case 'missing': if (it.doi) return tx(`DOI หายไปในไฟล์ Done: “${it.from}”`, `DOI is missing from the Done file: “${it.from}”`); return tx(`ข้อความนี้หายไปในไฟล์ Done: “${it.from}”`, `This text is missing from the Done file: “${it.from}”`);
-      case 'number': if (it.doi) return tx(`DOI เปลี่ยน: ต้นฉบับ “${it.from}” → Done “${it.to}”`, `DOI changed: Original “${it.from}” → Done “${it.to}”`); return tx(`ตัวเลขเปลี่ยน: ต้นฉบับ “${it.from}” → Done “${it.to}”`, `Number changed: Original “${it.from}” → Done “${it.to}”`);
-      case 'changed': return tx(`ข้อความถูกเปลี่ยน: ต้นฉบับ “${it.from}” → Done “${it.to}”`, `Wording changed: Original “${it.from}” → Done “${it.to}”`);
-      case 'math': return tx('ไม่พบสมการนี้ในไฟล์ Done', 'This equation was not found in the Done file');
-      case 'cite': return it.to && it.to !== tx('(หายไป)', '(removed)') ? tx(`เลขอ้างอิงเปลี่ยน: ต้นฉบับ “${it.from}” → Done “${it.to}”`, `Citation changed: Original “${it.from}” → Done “${it.to}”`) : tx(`เลขอ้างอิง “${it.from}” หายไปในไฟล์ Done`, `Citation “${it.from}” is missing from the Done file`);
-      case 'symbol': return it.to ? tx(`สัญลักษณ์เปลี่ยน: ต้นฉบับ “${it.from}” → Done “${it.to}”`, `Symbol changed: Original “${it.from}” → Done “${it.to}”`) : tx(`สัญลักษณ์ “${it.from}” หายไปในไฟล์ Done (เช่น เครื่องหมายลบ/มากกว่า/น้อยกว่า)`, `The symbol “${it.from}” is missing from the Done file (e.g., minus, greater/less than)`);
-      case 'format': return tx(`ตัวยก/ตัวห้อยเปลี่ยน: “${it.from}” ต้นฉบับเป็น${it.fromV} → Done เป็น${it.to}`, `Superscript/subscript changed: “${it.from}” is ${it.fromV} in the Original → ${it.to} in Done`);
-      case 'inserted': return tx(`ไฟล์ Done มีข้อความเพิ่ม${it.after ? 'หลัง' : 'ก่อน'}คำนี้: “${it.to}”`, `The Done file has added text ${it.after ? 'after' : 'before'} this word: “${it.to}”`);
-      case 'cellmiss': return tx(`ค่าในเซลล์นี้ไม่พบในตารางของไฟล์ Done: “${it.from}”`, `This cell value is not in the Done table: “${it.from}”`);
-      case 'celladd': return tx(`ตารางในไฟล์ Done มีค่าที่ไม่มีในต้นฉบับ ${it.n} เซลล์: “${it.to}”`, `The Done table has ${it.n} cell value(s) not in the Original: “${it.to}”`);
-      case 'table': if (it.bag) return tx(`ตารางถูกจัดใหม่ (${it.same ? 'ย้ายแถว/คอลัมน์' : `ต้นฉบับ ${it.from} → Done ${it.to} ไม่นับเซลล์ว่าง`}) จึงเทียบเฉพาะค่าที่หายหรือเพิ่ม ไม่สนตำแหน่ง`, `Table rearranged (${it.same ? 'rows/columns moved' : `Original ${it.from} → Done ${it.to}, empty cells ignored`}); only values lost or added are compared, not positions`); return tx(
-`จำนวนแถว×คอลัมน์ของตารางเปลี่ยน: ต้นฉบับ ${it.from} → Done ${it.to} (ตารางนี้จึงเทียบทีละเซลล์ไม่ได้)`, `Table rows×columns changed: Original ${it.from} → Done ${it.to} (cells could not be compared one by one)`);
-      case 'image': return tx(`ไม่พบรูปนี้ (${it.img.path.split('/').pop()}) ในไฟล์ Done — อาจถูกลบ หรือถูกแทนด้วยไฟล์รูปใหม่`, `This image (${it.img.path.split('/').pop()}) is not in the Done file — removed, or replaced with a new image file`);
+      case 'refmiss': return tx('ไม่พบรายการอ้างอิงนี้ในไฟล์ Done (หายไปทั้งรายการ)', 'Reference missing in Done');
+      case 'refnew': return tx(`ไฟล์ Done มีรายการอ้างอิงใหม่ (ลำดับที่ ${it.pos}) ${it.after ? 'ต่อจากรายการนี้' : 'ก่อนรายการนี้'}: “${it.to}”`, `New reference in Done (no. ${it.pos}) ${it.after ? 'after' : 'before'} this: “${it.to}”`);
+      case 'reorder': return tx(`รายการนี้ย้ายลำดับ: ต้นฉบับลำดับที่ ${it.from} → Done ลำดับที่ ${it.to}`, `Reference moved: no. ${it.from} → no. ${it.to}`);
+      case 'para': return tx(`ไม่พบย่อหน้านี้ในไฟล์ Done (หายไปหรือถูกเขียนใหม่ทั้งย่อหน้า)`, 'Paragraph missing in Done');
+      case 'missing': if (it.doi) return tx(`DOI หายไปในไฟล์ Done: “${it.from}”`, `DOI missing in Done: “${it.from}”`); return tx(`ข้อความนี้หายไปในไฟล์ Done: “${it.from}”`, `Missing in Done: “${it.from}”`);
+      case 'number': if (it.doi) return tx(`DOI เปลี่ยน: ต้นฉบับ “${it.from}” → Done “${it.to}”`, `DOI changed: “${it.from}” → “${it.to}”`); return tx(`ตัวเลขเปลี่ยน: ต้นฉบับ “${it.from}” → Done “${it.to}”`, `Number changed: “${it.from}” → “${it.to}”`);
+      case 'changed': return tx(`ข้อความถูกเปลี่ยน: ต้นฉบับ “${it.from}” → Done “${it.to}”`, `Changed: “${it.from}” → “${it.to}”`);
+      case 'math': return tx('ไม่พบสมการนี้ในไฟล์ Done', 'Equation missing in Done');
+      case 'cite': return it.to && it.to !== tx('(หายไป)', '(removed)') ? tx(`เลขอ้างอิงเปลี่ยน: ต้นฉบับ “${it.from}” → Done “${it.to}”`, `Citation changed: “${it.from}” → “${it.to}”`) : tx(`เลขอ้างอิง “${it.from}” หายไปในไฟล์ Done`, `Citation missing in Done: “${it.from}”`);
+      case 'symbol': return it.to ? tx(`สัญลักษณ์เปลี่ยน: ต้นฉบับ “${it.from}” → Done “${it.to}”`, `Symbol changed: “${it.from}” → “${it.to}”`) : tx(`สัญลักษณ์ “${it.from}” หายไปในไฟล์ Done (เช่น เครื่องหมายลบ/มากกว่า/น้อยกว่า)`, `Symbol missing in Done: “${it.from}”`);
+      case 'format': return tx(`ตัวยก/ตัวห้อยเปลี่ยน: “${it.from}” ต้นฉบับเป็น${it.fromV} → Done เป็น${it.to}`, `${it.fromV[0].toUpperCase() + it.fromV.slice(1)} → ${it.to} in Done: “${it.from}”`);
+      case 'inserted': return tx(`ไฟล์ Done มีข้อความเพิ่ม${it.after ? 'หลัง' : 'ก่อน'}คำนี้: “${it.to}”`, `Added in Done ${it.after ? 'after' : 'before'} this: “${it.to}”`);
+      case 'cellmiss': return tx(`ค่าในเซลล์นี้ไม่พบในตารางของไฟล์ Done: “${it.from}”`, `Cell missing in Done: “${it.from}”`);
+      case 'celladd': return tx(`ตารางในไฟล์ Done มีค่าที่ไม่มีในต้นฉบับ ${it.n} เซลล์: “${it.to}”`, `Added in Done table (${it.n} cell${it.n > 1 ? 's' : ''}): “${it.to}”`);
+      case 'table': if (it.bag) return tx(`ตารางถูกจัดใหม่ (${it.same ? 'ย้ายแถว/คอลัมน์' : `ต้นฉบับ ${it.from} → Done ${it.to} ไม่นับเซลล์ว่าง`}) จึงเทียบเฉพาะค่าที่หายหรือเพิ่ม ไม่สนตำแหน่ง`, `Table rearranged (${it.same ? 'rows/columns moved' : `${it.from} → ${it.to}`}): values compared, not positions`); return tx(
+`จำนวนแถว×คอลัมน์ของตารางเปลี่ยน: ต้นฉบับ ${it.from} → Done ${it.to} (ตารางนี้จึงเทียบทีละเซลล์ไม่ได้)`, `Table size changed: ${it.from} → ${it.to} (cells not compared)`);
+      case 'image': return tx(`ไม่พบรูปนี้ (${it.img.path.split('/').pop()}) ในไฟล์ Done — อาจถูกลบ หรือถูกแทนด้วยไฟล์รูปใหม่`, `Image missing in Done (${it.img.path.split('/').pop()})`);
     }
   };
   const findings = items.filter(it => it.P).map(it => ({ P: it.P, s: it.s, e: it.e, sev: ['changed', 'image', 'inserted', 'table', 'refnew', 'reorder', 'celladd'].includes(it.kind) ? 'check' : 'error', cat: it.kind, sec: '', msg: msg(it), rule: '' }));
   findings.sort((a, b) => a.P.idx - b.P.idx || a.s - b.s);
   let blob = null;
   if (findings.length) {
-    const SEV = { error: tx('เนื้อหาหาย/เปลี่ยน', 'Content lost/changed'), check: tx('ควรตรวจสอบ', 'Please check') };
+    const SEV = { error: tx('ต้องแก้', 'Fix'), check: tx('ควรตรวจสอบ', 'Check') };
     findings.forEach(f => { f.lines = [f.msg]; });
     let startId = 0;
     const existingPath = Object.values(O.rels).find(r => /\/comments$/.test(r.type));
