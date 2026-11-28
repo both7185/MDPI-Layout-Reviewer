@@ -48,24 +48,30 @@ function xDocStream(P, out, o = {}) {
   if (!P._mtJoin) out.push({ blk: true });
   if (o.label !== false && P.label && P.num && P.num.fmt !== 'bullet' && !o.from && (o.label === true || /heading|title/i.test((P.styleName || '') + (P.styleId || '')))) { const f0 = P.text.length ? xFmtW(P, 0) : {}; for (const ch of P.label) out.push({ ch, i: !!f0.i, b: !!f0.b, sup: false, sub: false, P, pos: 0, lab: true }); out.push({ ch: ' ', P, pos: 0 }); }
   const skip = o.skip || null;
+  // a list label typed before a tab, “(1)⇥”, “a.⇥”, “iv)⇥”: matched with <list-item><label> in the XML
+  const tlm = !o.from && /^\s*\(?(?:\d{1,3}|[A-Za-z]{1,2}|[ivxIVX]{1,5})[.)]\t/.exec(P.text); const tlEnd = tlm ? tlm[0].length - 1 : 0;
   for (let i = o.from || 0; i < (o.to ?? P.text.length); i++) {
     if (skip && skip.some(([a, b]) => i >= a && i < b)) continue;
     if (P._mtR) { const r = P._mtR.find(r => i >= r.s && i < r.e); if (r) { if (i === r.s && r.atom) out.push(r.atom); continue; } }
     const c = P.chars[i]; const ch = P.text[i];
-    if (c && c.math) { out.push({ atom: true, lin: linOmml(c.node).map(x => ({ ...x, math: true })), math: true, P, pos: i }); continue; }
+    // an empty equation (only a space) shows nothing, so it is not compared
+    if (c && c.math) { const lin = linOmml(c.node); if (lin.every(x => !x.c || /^\s$/.test(x.c))) { if (lin.some(x => x.c)) out.push({ ch: ' ', P, pos: i }); continue; } out.push({ atom: true, lin: lin.map(x => ({ ...x, math: true })), math: true, P, pos: i }); continue; }
     if ((c && c.drawing) || ch === '￼') { if (c && xIsOleEq(c.node)) out.push(X_OPQ(P, i)); continue; }
     const f = xFmtW(P, i);
     let g = ch;
     const symF = c && (c.sym ? isSymbolFont(c.sym) : (c.r && isSymbolFont(f.font)));
     if (symF) g = SYMBOL_GREEK[ch] || SYMBOL_EXTRA[ch.charCodeAt(0)] || ch;
+    else if (c && c.sym && X_DINGBAT[c.sym.toLowerCase()]) g = X_DINGBAT[c.sym.toLowerCase()][ch.charCodeAt(0)] || ch;
     if (f.caps) g = g.toUpperCase();
-    out.push({ ch: g, i: !!f.i, b: !!f.b, sup: f.vert === 'superscript', sub: f.vert === 'subscript', u: !!f.u, sc: !!f.smallCaps, P, pos: i });
+    out.push(i < tlEnd ? { ch: g, i: !!f.i, b: !!f.b, sup: false, sub: false, P, pos: i, lab: true, tlab: true } : { ch: g, i: !!f.i, b: !!f.b, sup: f.vert === 'superscript', sub: f.vert === 'subscript', u: !!f.u, sc: !!f.smallCaps, P, pos: i });
   }
   if (!P._mtJoinNext) out.push({ blk: true });
 }
 const xMostlyItalic = P => { if (P._mi != null) return P._mi; let n = 0, y = 0; for (let i = 0; i < P.text.length; i++) { if (!/\p{L}/u.test(P.text[i])) continue; const f = xFmtW(P, i); if (f.math) continue; n++; if (f.i) y++; } return (P._mi = n > 0 && y / n >= 0.8); };
+// Insert > Symbol characters from picture fonts, as Word shows them (<w:sym w:font="Wingdings 3" w:char="F072"/> is △)
+const X_DINGBAT = { 'wingdings 3': { 0x72: '△' } };
 const X_CAP = /^\s*(Figure|Fig\.|Scheme|Chart|Table|Algorithm|Box|Graphical Abstract|Video)\s+([A-Z]{0,2}\d+[a-z]?|[A-Z])\b\s*[.:]?\s*/i;
-const X_BACK = /^\s*(Supplementary Materials|Author Contributions|Funding|Institutional Review Board Statement|Informed Consent Statement|Data Availability Statement|Acknowledg(?:e)?ments?|Conflicts? of Interest|Abbreviations|Appendix\s+[A-Z]\b|Disclaimer\/Publisher[’']s Note|Disclaimer|Publisher[’']s Note|Sample Availability|Dual Use Research of Concern|Use of Artificial Intelligence|Institutional Biosafety Committee Statement|Nomenclature|Glossary|Author Notes?|Ethics Statement|Patents)\b/i;
+const X_BACK = /^\s*(Supplementary Materials|Author Contributions|Funding|Institutional Review Board Statement|Informed Consent Statement|Data Availability Statement|Acknowledg(?:e)?ments?|List of Contributions|Conflicts? of Interest|Abbreviations|Appendix\s+[A-Z]\b|Disclaimer\/Publisher[’']s Note|Disclaimer|Publisher[’']s Note|Sample Availability|Dual Use Research of Concern|Use of Artificial Intelligence|Institutional Biosafety Committee Statement|Nomenclature|Glossary|Author Notes?|Ethics Statement|Patents)\b/i;
 const xFloatKey = s => { const m = X_CAP.exec(s || ''); if (!m) return null; let t = m[1].toLowerCase(); if (t === 'fig.') t = 'figure'; return t + ' ' + m[2].toLowerCase(); };
 const xBackKey = s => { const m = X_BACK.exec(s || ''); if (!m) return null; return m[1].toLowerCase().replace(/acknowledge?ments?/, 'acknowledgments').replace(/conflicts? of interest/, 'conflicts of interest').replace(/[’']/g, '’').replace(/^disclaimer$|^publisher’s note$/, 'disclaimer/publisher’s note').replace(/\s+/g, ' ').replace(/^author notes?$/, 'author notes'); };
 const xPOle = p => p.chars.some(c => c && c.drawing && xIsOleEq(c.node));

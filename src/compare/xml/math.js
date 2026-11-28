@@ -393,3 +393,20 @@ function xDiffKeys(A, B) {
   return ops;
 }
 
+// Word “Figures 5–7” ↔ XML “Figure 5, Figure 6 and Figure 7”: ia/ib are the Word tokens either side of the dash, I the XML tokens in its place
+function xLabelRange(A, ia, ib, I, LBL) {
+  if (ia < 0 || ib < 0 || A[ia].cls !== 'N' || A[ib].cls !== 'N') return false;
+  let s = ia; while (s >= 2 && A[s - 1].k === '.' && !A[s].sp && !A[s - 1].sp && A[s - 2].cls === 'N') s -= 2;
+  let e = ib; while (e + 2 < A.length && A[e + 1].k === '.' && !A[e + 1].sp && !A[e + 2].sp && A[e + 2].cls === 'N') e += 2;
+  const a = A.slice(s, ia + 1).map(t => t.k).join(''), b = A.slice(ib, e + 1).map(t => t.k).join('');
+  const pa = a.split('.'), pb = b.split('.');
+  if (pa.length !== pb.length || pa.slice(0, -1).join('.') !== pb.slice(0, -1).join('.')) return false;
+  const na = Number(pa[pa.length - 1]), nb = Number(pb[pb.length - 1]); if (!(nb > na) || nb - na > 60) return false;
+  const lab = I.map(t => t.k).filter(k => LBL.test(k)); if (!lab.length || lab.some(k => k !== lab[0])) return false;
+  const L = lab[0]; const pre = pa.slice(0, -1).join('.'); const num = n => (pre ? pre + '.' + n : String(n)).split(/(\.)/).filter(Boolean);
+  const mid = []; for (let n = na + 1; n < nb; n++) mid.push(',', L, ...num(n));
+  const got = I.map(t => t.k).join(' ');
+  return [[...mid, 'and', L], [...mid, ',', 'and', L]].some(x => x.join(' ') === got);
+}
+// “A”, “A and B”, “A, B and C”, as MDPI writes a list of names
+const xAndList = a => a.length <= 2 ? a.join(' and ') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];

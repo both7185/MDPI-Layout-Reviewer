@@ -53,7 +53,8 @@ function xStream(node, out, st, opt = {}) {
     }
     case 'alternatives': { const mm = [...node.children].find(c => c.namespaceURI === MMLNS); if (mm) xStream(mm, out, st, opt); else if (node.children[0]) xStream(node.children[0], out, st, opt); return; }
     case 'title': out.push({ blk: true }); withSt({ ctx: { ...st.ctx, title: true, ignB: true } }); out.push({ blk: true }); return;
-    case 'label': if (node.parentNode && node.parentNode.localName === 'list-item') return; withSt({ ctx: { ...st.ctx, lab: true } }); out.push({ ch: ' ', ctx: st.ctx, el: node, syn: true }); return;
+    // a list item's <label> (“(1)”) is compared with the label typed in Word; when Word numbers the list itself the label is not reported (procHunk)
+    case 'label': if (node.parentNode && node.parentNode.localName === 'list-item') { withSt({ ctx: { ...st.ctx, lab: true, xlab: true } }); out.push({ ch: ' ', ctx: st.ctx, el: node, syn: true }); return; } withSt({ ctx: { ...st.ctx, lab: true } }); out.push({ ch: ' ', ctx: st.ctx, el: node, syn: true }); return;
     case 'p': case 'term': case 'def': case 'list-item': case 'disp-quote': case 'statement': case 'verse-line': case 'attrib': out.push({ blk: true }); kids(); out.push({ blk: true }); return;
     case 'list': {
       // list-type="simple" without <label>: the symbol (✓ ➢ ▪ …) is typed before the text, while Word draws it from the list numbering
@@ -112,3 +113,20 @@ const xInUrl = (P, pos) => { if (!P) return false; if (!P._urls) { P._urls = [];
 const xSt0 = (ctx = X_CTX0) => ({ i: false, b: false, sup: false, sub: false, ctx });
 const xSynth = (s, out, ctx, el, o = {}) => { for (const ch of s) out.push({ ch, i: !!o.i, b: !!o.b, sup: !!o.sup, sub: false, ctx, el, syn: true }); };
 
+
+// a group or organisation written as a person (<name><surname>STROBE Initiative</surname></name>, no <given-names>) belongs in <collab>
+const X_ORG = /\b(Initiative|Group|Organi[sz]ation|Association|Society|Committee|Council|Agency|Institute|Institution|Department|Ministry|Office|Foundation|Consortium|Network|Cent(?:er|re)|Collaborat(?:ion|ive|ors)|Board|Commission|Panel|Team|Task Force|Working Party|Union|University|Bureau|Service|Company|Corporation|Federation|Alliance|Program(?:me)?|Project|Authority|Administration|Registry|Trust|Investigators|Inc|Ltd|LLC|GmbH|Co)\b\.?/;
+// every <name> with a <surname> but no <given-names>, in the author and editor list and in the references:
+// right for a person known by one name (XML guideline 4.2.3), wrong for a group (org: an organisation word, or an acronym of two letters or more such as WHO, STROBE)
+function xSurnameOnly(X) {
+  const out = [];
+  for (const nm of X.getElementsByTagName('name')) {
+    const sn = xFirst(nm, 'surname'), gn = xFirst(nm, 'given-names');
+    if (!sn || (gn && gn.textContent.trim())) continue;
+    const text = sn.textContent.replace(/\s+/g, ' ').trim(); if (!text) continue;
+    const ref = nm.closest && nm.closest('ref'); const ct = nm.closest && nm.closest('contrib');
+    const where = ref ? 'ref' : ct && ct.getAttribute('contrib-type') === 'editor' ? 'editor' : ct ? 'author' : 'other';
+    out.push({ el: nm, text, where, org: X_ORG.test(text) || /(?:^|\s)[A-Z][A-Z0-9&-]+(?=\s|$)/.test(text) });
+  }
+  return out;
+}
