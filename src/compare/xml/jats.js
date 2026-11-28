@@ -2,23 +2,40 @@
 const X_ENT = { nbsp: 160, ndash: 8211, mdash: 8212, lsquo: 8216, rsquo: 8217, ldquo: 8220, rdquo: 8221, hellip: 8230, deg: 176, plusmn: 177, times: 215, micro: 181, minus: 8722, le: 8804, ge: 8805, middot: 183, prime: 8242, Prime: 8243, alpha: 945, beta: 946, gamma: 947, delta: 948, epsilon: 949, mu: 956, pi: 960, sigma: 963, tau: 964, lambda: 955, theta: 952, omega: 969, Delta: 916, Omega: 937, Sigma: 931, copy: 169, reg: 174, trade: 8482, eacute: 233, aacute: 225, iacute: 237, oacute: 243, uacute: 250, ntilde: 241, uuml: 252, ouml: 246, auml: 228, ccedil: 231, thinsp: 8201, ensp: 8194, emsp: 8195, sup2: 178, sup3: 179, frac12: 189, larr: 8592, rarr: 8594, harr: 8596, infin: 8734, asymp: 8776, ne: 8800, equiv: 8801, sum: 8721, radic: 8730, part: 8706, nabla: 8711 };
 function xParse(text, lang) {
   let doc = new DOMParser().parseFromString(text, 'application/xml');
+  // a file that is not well-formed is read after fixing what can be fixed safely, and each fix is reported (repairs) so it is corrected in the XML
+  const repairs = [];
   if (doc.getElementsByTagName('parsererror').length) {
-    const t2 = text.replace(/&([A-Za-z][A-Za-z0-9]*);/g, (m, n) => /^(amp|lt|gt|quot|apos)$/.test(n) ? m : X_ENT[n] ? `&#${X_ENT[n]};` : '');
+    const lineIn = (str, i) => { let n = 1, k = -1; while ((k = str.indexOf('\n', k + 1)) !== -1 && k < i) n++; return n; };
+    const Q = '&#x201[89CDcd];|&#82(?:16|17|20|21);|&[lr][sd]quo;|[‘’“”]';
+    // attribute values in curly quotes, written or as entities: display=&#x2019;block&#x2019; → display="block"
+    let t2 = text.replace(new RegExp(`(<[A-Za-z_][^<>]*?\\s[\\w:.-]+\\s*=\\s*)(${Q})([^<>"'&]*?)(${Q})`, 'g'), (m, pre, q1, v, q2, i, str) => {
+      const at = pre.match(/([\w:.-]+)\s*=\s*$/)[1]; repairs.push({ kind: 'quote', line: lineIn(str, i + pre.length), from: `${at}=${q1}${v}${q2}`, to: `${at}="${v}"` }); return `${pre}"${v}"`; });
+    // named entities that XML does not define (&nbsp;, &ndash;): the character itself; unknown names are dropped
+    t2 = t2.replace(/&([A-Za-z][A-Za-z0-9]*);/g, (m, n, i, str) => { if (/^(amp|lt|gt|quot|apos)$/.test(n)) return m; repairs.push({ kind: 'entity', line: lineIn(str, i), from: m, to: X_ENT[n] ? `&#x${X_ENT[n].toString(16).toUpperCase().padStart(4, '0')};` : '' }); return X_ENT[n] ? `&#${X_ENT[n]};` : ''; });
+    // a bare & that starts no entity: &amp;
+    t2 = t2.replace(/&(?![A-Za-z][A-Za-z0-9]*;|#\d+;|#x[0-9A-Fa-f]+;)/g, (m, i, str) => { repairs.push({ kind: 'amp', line: lineIn(str, i), from: str.slice(Math.max(0, i - 8), i + 12).split('\n').find(x => x.includes('&')) || '&', to: '&amp;' }); return '&amp;'; });
     doc = new DOMParser().parseFromString(t2, 'application/xml');
     if (doc.getElementsByTagName('parsererror').length) {
       const raw = doc.getElementsByTagName('parsererror')[0].textContent;
       const m = raw.match(/line (\d+) at column (\d+):\s*([^\n]*?)(?:Below is|$)/);
-      const why = m ? (lang === 'en' ? `line ${m[1]}, column ${m[2]}: ${m[3].trim()}` : `บรรทัด ${m[1]} คอลัมน์ ${m[2]}: ${m[3].trim()}`) : raw.slice(0, 160);
+      const src = m ? (text.split('\n')[Number(m[1]) - 1] || '').trim().slice(0, 120) : '';
+      const why = m ? (lang === 'en' ? `line ${m[1]}, column ${m[2]}: ${m[3].trim()}` : `บรรทัด ${m[1]} คอลัมน์ ${m[2]}: ${m[3].trim()}`) + (src ? ` (${src})` : '') : raw.slice(0, 160);
       throw new Error(lang === 'en' ? 'Cannot read the XML file (not well-formed) — ' + why : 'อ่านไฟล์ XML ไม่ได้ (XML ไม่ถูกต้อง) — ' + why);
     }
+    text = t2;
   }
-  // element → line number, by matching start tags in document order
+  // element → line number, by matching start tags in document order (the fixes above add no lines)
   const lines = []; const re = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<!DOCTYPE(?:[^\[>]|\[[\s\S]*?\])*>|<\/[^>]*>|<([A-Za-z_][\w:.\-]*)/g;
   let m, line = 1, last = 0;
   while ((m = re.exec(text)) !== null) { if (!m[1]) continue; for (let k = last; k < m.index; k++) if (text.charCodeAt(k) === 10) line++; last = m.index; lines.push(line); }
   const lineOf = new Map(); const all = doc.getElementsByTagName('*'); for (let k = 0; k < all.length; k++) lineOf.set(all[k], lines[k]);
-  return { doc, lineOf };
+  return { doc, lineOf, repairs };
 }
+// the element whose start tag is on a line, or the last one before it
+const xElAtLine = (doc, lineOf, line) => { let best = null; for (const e of doc.getElementsByTagName('*')) { const l = lineOf.get(e); if (l == null) continue; if (l <= line) best = e; else break; } return best; };
+const xRepairMsg = r => r.kind === 'quote' ? `XML syntax: ${r.from} has curly quotes around the attribute value, so the file is not well-formed → ${r.to}`
+  : r.kind === 'entity' ? `XML syntax: ${r.from} is not defined in XML, so the file is not well-formed → ${r.to ? 'write ' + r.to : 'write the character as &#x…;'}`
+  : `XML syntax: a bare “&” (“${r.from.trim()}”) makes the file not well-formed → write &amp;`;
 const xEls = (el, name) => el ? [...el.children].filter(c => !name || (name instanceof RegExp ? name.test(c.localName) : c.localName === name)) : [];
 const xFirst = (el, name) => xEls(el, name)[0] || null;
 const xDesc = (el, name) => el ? [...el.getElementsByTagName(name)] : [];

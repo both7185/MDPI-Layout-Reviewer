@@ -6,7 +6,7 @@
   const CAT_EN = { page:'Page/document', format:'Paragraph format', front:'Front matter', case:'Title case', species:'Species names', supsub:'Superscript/subscript', heading:'Headings', text:'Text & symbols', unit:'Units', cite:'In-text citations', figtab:'Figures/tables/equations', back:'Back matter', ref:'Reference list', jabbr:'Journal abbreviation' };
   // XML file mode: parts and categories of checkXml findings
   const XPART = { front:'Front', body:'Body', back:'Back', ref:'References' };
-  const XCAT = { meta:'Journal & article info', authors:'Authors & affiliations', surname:'Surname-only names', dates:'Dates', abstract:'Abstract & keywords', funding:'Funding', ids:'ids', links:'xref links', sections:'Sections', floats:'Figures & tables', equations:'Equations', lists:'Lists', chars:'Symbols & characters', back:'Back matter', ref:'References' };
+  const XCAT = { syntax:'XML syntax', meta:'Journal & article info', authors:'Authors & affiliations', surname:'Surname-only names', dates:'Dates', abstract:'Abstract & keywords', ids:'ids', links:'xref links', sections:'Sections', floats:'Figures & tables', equations:'Equations', lists:'Lists', chars:'Symbols & characters', back:'Back matter', ref:'References' };
   const kmode = () => (document.querySelector('input[name=kmode]:checked')||{}).value || 'docx';
 
   function setKMode(){

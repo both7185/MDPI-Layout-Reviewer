@@ -1,10 +1,5 @@
 /* ---- XML check: one JATS XML file on its own, against the MDPI XML guideline (sections 4 Front, 5 Body, 6 Back) ----
    Everything runs in the browser; the file is never uploaded. Uses xParse/xEls/xFirst/xDesc/xSurnameOnly from compare/xml/jats.js. */
-const XC_CREDIT = {
-  'Conceptualization': 'conceptualization', 'Data curation': 'data-curation', 'Formal analysis': 'formal-analysis', 'Funding acquisition': 'funding-acquisition',
-  'Investigation': 'investigation', 'Methodology': 'methodology', 'Project administration': 'project-administration', 'Resources': 'resources', 'Software': 'software',
-  'Supervision': 'supervision', 'Validation': 'validation', 'Visualization': 'visualization', 'Writing – original draft': 'writing-original-draft', 'Writing – review & editing': 'writing-review-editing'
-};
 // <subject> ↔ article-type (MDPI Article Types; pairs seen in the team's XML files, 2026-11)
 const XC_ATYPE = { 'Article': 'research-article', 'Review': 'review-article', 'Systematic Review': 'review-article', 'Editorial': 'editorial', 'Case Report': 'case-report', 'Interesting Images': 'research-article',
   'Communication': 'brief-report', 'Brief Report': 'brief-report', 'Letter': 'letter', 'Comment': 'commentary', 'Reply': 'reply', 'Correction': 'correction', 'Retraction': 'retraction', 'Book Review': 'book-review', 'Perspective': 'article-commentary', 'Opinion': 'article-commentary', 'Technical Note': 'brief-report', 'Data Descriptor': 'data-paper', 'Protocol': 'research-article', 'Meeting Report': 'meeting-report', 'Expression of Concern': 'expression-of-concern' };
@@ -16,7 +11,7 @@ const XC_BACK_ORDER = ['supplementary materials', 'author contributions', 'insti
 
 function checkXml(xmlText, opts = {}) {
   const text = typeof xmlText === 'string' ? xmlText : new TextDecoder().decode(xmlText);
-  const { doc: X, lineOf } = xParse(text, 'en');
+  const { doc: X, lineOf, repairs } = xParse(text, 'en');
   const art = X.documentElement;
   if (!art || art.localName !== 'article') throw new Error('This XML is not JATS (no <article> element)');
   const F = [];
@@ -37,6 +32,8 @@ function checkXml(xmlText, opts = {}) {
   const sfx = pid ? '-' + pid : '';
 
   /* --- whole file --- */
+  // not well-formed: the file was read after fixing these, one item for each fix
+  { const ls = text.split('\n'); repairs.forEach(r => F.push({ sev: 'error', part: partOf(xElAtLine(X, lineOf, r.line)), cat: 'syntax', line: r.line, msg: xRepairMsg(r), rule: 'XML must be well-formed: attribute values in straight quotes ("…"), “&” written as &amp;, characters as &#x…;', excerpt: clip((ls[r.line - 1] || '').trim()) })); }
   const byId = new Map(); const dup = new Set();
   all.forEach(e => { const id = e.getAttribute('id'); if (!id) return; if (byId.has(id)) dup.add(id); else byId.set(id, e); });
   dup.forEach(id => E(partOf(byId.get(id)), 'ids', byId.get(id), `The id “${id}” is used more than once; every id must be unique`, '4–6: the id of each element is unique'));
@@ -103,19 +100,8 @@ function checkXml(xmlText, opts = {}) {
         if (o.getAttribute('contrib-id-type') !== 'orcid' || o.getAttribute('authenticated') !== 'true') E('front', 'authors', o, `${who}: ORCID needs contrib-id-type="orcid" authenticated="true"`, '4.2.3 ORCID');
         if (!/^https:\/\/orcid\.org\/\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(v)) E('front', 'authors', o, `${who}: ORCID “${v}” should be https://orcid.org/0000-0000-0000-0000`, '4.2.3 ORCID');
         if (iName >= 0 && kids.indexOf(o) > iName) E('front', 'authors', o, `${who}: put <contrib-id> (ORCID) above <name>`, '4.2.3 ORCID'); });
-      // CRediT roles
-      xEls(c, 'role').forEach(r => { const term = r.getAttribute('vocab-term') || '', v = txt(r);
-        if (r.getAttribute('vocab') !== 'credit' || r.getAttribute('vocab-identifier') !== 'https://credit.niso.org/') E('front', 'authors', r, `${who}: <role> needs vocab="credit" vocab-identifier="https://credit.niso.org/"`, '4.2.3 CRediT');
-        const slug = XC_CREDIT[term]; if (!slug) { E('front', 'authors', r, `${who}: vocab-term “${term}” is not one of the 14 CRediT roles`, '4.2.3 CRediT table'); return; }
-        const uri = `https://credit.niso.org/contributor-roles/${slug}/`; if (r.getAttribute('vocab-term-identifier') !== uri) E('front', 'authors', r, `${who}: vocab-term-identifier for “${term}” should be ${uri}`, '4.2.3 CRediT table');
-        if (v !== term) E('front', 'authors', r, `${who}: the <role> text “${v}” should be the same as vocab-term “${term}”`, '4.2.3 CRediT');
-        if (iName >= 0 && kids.indexOf(r) < iName) E('front', 'authors', r, `${who}: put <role> under </name>`, '4.2.3 CRediT'); });
       xEls(c, 'xref').forEach(x => { if (iName >= 0 && kids.indexOf(x) < iName) E('front', 'authors', x, `${who}: put the affiliation/correspondence <xref> under </name>`, '4.2.3'); });
     });
-    const authorN = contribs.filter(c => c.getAttribute('contrib-type') === 'author').length;
-    const roleN = contribs.filter(c => c.getAttribute('contrib-type') === 'author' && xFirst(c, 'role')).length;
-    if (authorN && roleN && roleN < authorN) contribs.filter(c => c.getAttribute('contrib-type') === 'author' && !xFirst(c, 'role')).forEach(c => { const nm = xFirst(c, 'name');
-      C('front', 'authors', c, `${nm ? [txt(xFirst(nm, 'given-names')), txt(xFirst(nm, 'surname'))].filter(Boolean).join(' ') : txt(xFirst(c, 'collab'))} has no CRediT <role>, but other authors do; check the Author Contributions`, '4.2.3 CRediT: the roles of each author', ''); });
     // 4.2.5 affiliations
     xDesc(meta, 'aff').forEach(a => { const id = a.getAttribute('id') || '', lab = txt(xFirst(a, 'label')); const m = id.match(/^af(\d+)/);
       if (!id) E('front', 'authors', a, 'This <aff> has no id', '4.2.5');
@@ -170,26 +156,7 @@ function checkXml(xmlText, opts = {}) {
       if (!ks.length) E('front', 'abstract', g, '<kwd-group> has no <kwd>', '4.2.14');
       ks.forEach(k => { if (!txt(k)) E('front', 'abstract', k, 'Empty <kwd>', '4.2.14'); else if (/;/.test(txt(k))) E('front', 'abstract', k, `Keyword “${txt(k)}” has a semicolon: each keyword goes in its own <kwd>`, '4.2.14'); else if (/[.;,]\s*$/.test(txt(k))) C('front', 'abstract', k, `Keyword “${txt(k)}” ends with punctuation`, '4.2.14'); });
       if (ty && !/^(author|author-generated)$/i.test(ty)) { const t = xFirst(g, 'title'); if (!t || txt(t) !== ty) E('front', 'abstract', g, `<kwd-group kwd-group-type="${ty}"> needs <title>${ty}</title>`, '4.2.14: the title is the same as kwd-group-type'); } });
-    // 4.2.15 funding
-    const fg = xFirst(meta, 'funding-group');
-    if (!fg) (noAbs ? C : E)('front', 'funding', meta, 'No <funding-group> (use <funding-statement>This research received no external funding.</funding-statement> when there is none)', '4.2.15 Situation 1');
-    else {
-      const kgL = kgs[kgs.length - 1]; if (kgL && [...meta.children].indexOf(fg) < [...meta.children].indexOf(kgL)) E('front', 'funding', fg, '<funding-group> should come after </kwd-group>', '4.2.15 position');
-      const fs = xFirst(fg, 'funding-statement'); if (!fs) E('front', 'funding', fg, 'No <funding-statement>', '4.2.15');
-      const stT = fs ? txt(fs).toLowerCase().replace(/\s+/g, ' ') : '';
-      xEls(fg, 'award-group').forEach(g => {
-        const srcs = xEls(g, 'funding-source'), ids = xEls(g, 'award-id');
-        if (!srcs.length && !ids.length) E('front', 'funding', g, 'This <award-group> has neither <funding-source> nor <award-id>', '4.2.15');
-        ids.forEach(i => { const v = txt(i);
-          const parts = v.split(/\s(?:and|&)\s|[;,]\s*/).map(x => x.trim()).filter(x => /\d/.test(x));
-          if (parts.length > 1 && parts.every(x => x.length <= 40 && !/\s\S+\s\S+\s/.test(x))) E('front', 'funding', i, `<award-id>${v}</award-id> holds more than one grant number → one <award-id> for each`, '4.2.15 Situation 3: each grant number in its own <award-id>');
-          else if (v.length > 60) C('front', 'funding', i, `<award-id> holds a long text (${v.length} characters); it should hold only the grant number`, '4.2.15: <award-id> is the grant number');
-          const op = (v.match(/\(/g) || []).length, cl = (v.match(/\)/g) || []).length; if (op !== cl) E('front', 'funding', i, `<award-id>${v}</award-id> has an unmatched bracket`, '4.2.15');
-          if (stT && !stT.includes(v.toLowerCase())) C('front', 'funding', i, `Grant number “${v}” is not in the funding statement`, '4.2.15'); });
-        srcs.forEach(s => { const iw = xFirst(s, 'institution-wrap'); if (iw) { const iid = xFirst(iw, 'institution-id'); if (!xFirst(iw, 'institution')) E('front', 'funding', iw, '<institution-wrap> has no <institution>', '4.2.15 ROR'); if (iid && (iid.getAttribute('institution-id-type') !== 'ROR' || !/^https:\/\/ror\.org\/0[a-z0-9]{8}$/.test(txt(iid)))) E('front', 'funding', iid, `ROR id “${txt(iid)}” should be institution-id-type="ROR" and https://ror.org/0xxxxxxxx`, '4.2.15 ROR'); } });
-      });
-      if (stT && /received no external funding/.test(stT) && xFirst(fg, 'award-group')) E('front', 'funding', fg, 'The statement says there is no funding, but there is an <award-group>', '4.2.15 Situation 1');
-    }
+    // 4.2.15 funding and CRediT roles in 4.2.3: not checked (Both, 2026-11-28)
     // 4.2.16 key contribution
     xEls(front, 'notes').forEach(n => { const t = xFirst(n, 'title'); if (n.getAttribute('notes-type') && t && n.getAttribute('notes-type') !== txt(t)) E('front', 'meta', n, `notes-type="${n.getAttribute('notes-type')}" should be the same as the title “${txt(t)}”`, '4.2.16'); });
   }
