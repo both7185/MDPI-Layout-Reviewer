@@ -158,40 +158,45 @@ namespace MdpiReviewerAddIn
         }
 
         /// <summary>Layout check of a .docx or .xml file, with the parts to check (.docx only).</summary>
-        public async Task CheckAsync(string path, bool main, bool refs, bool whole, bool isOpenDocument)
+        // The copy is synchronous on purpose: after a file dialog, Office can leave the UI thread
+        // without a SynchronizationContext, so an await here resumed on a worker thread and
+        // WebView2 refused the call ("CoreWebView2 can only be accessed from the UI thread").
+        public Task CheckAsync(string path, bool main, bool refs, bool whole, bool isOpenDocument)
         {
             try
             {
                 AddInPaths.ClearInbox();
-                var rel = await CopyToInboxAsync(path, "c");
+                var rel = CopyToInbox(path, "c");
                 if (isOpenDocument) lastDocPath = path;
                 Send("check", rel, main ? "1" : "0", refs ? "1" : "0", whole ? "1" : "0");
             }
             catch (Exception ex) { Fail("Could not read the file: " + ex.Message); }
+            return Task.CompletedTask;
         }
 
         /// <summary>
         /// Content compare. mode is main, ref or xml. original is the Original .docx (or, for xml,
         /// the Word .docx); done is the Done .docx (or, for xml, the .xml).
         /// </summary>
-        public async Task CompareAsync(string mode, string original, string done, string openDocumentPath)
+        public Task CompareAsync(string mode, string original, string done, string openDocumentPath)
         {
             try
             {
                 AddInPaths.ClearInbox();
-                var relO = await CopyToInboxAsync(original, "o");
-                var relD = await CopyToInboxAsync(done, "d");
+                var relO = CopyToInbox(original, "o");
+                var relD = CopyToInbox(done, "d");
                 lastDocPath = openDocumentPath;
                 Send("compare", mode, relO, relD);
             }
             catch (Exception ex) { Fail("Could not read the files: " + ex.Message); }
+            return Task.CompletedTask;
         }
 
         /// <summary>Presses the page's save button for the Layout check ("check") or the comparison ("cmp").</summary>
         public void Save(string which) { Send("save", which); }
 
         /// <summary>Copies a file into its own inbox subfolder (Original and Done may have the same name).</summary>
-        private static async Task<string> CopyToInboxAsync(string path, string slot)
+        private static string CopyToInbox(string path, string slot)
         {
             var name = Path.GetFileName(path);
             var dir = Path.Combine(AddInPaths.Inbox, slot);
@@ -199,12 +204,14 @@ namespace MdpiReviewerAddIn
             // Word keeps open files locked for writing, so read with sharing allowed.
             using (var src = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             using (var dst = File.Create(Path.Combine(dir, name)))
-                await src.CopyToAsync(dst);
+                src.CopyTo(dst);
             return slot + "/" + name;
         }
 
         private void Send(params string[] fields)
         {
+            // WebView2 may only be called on the thread that created it.
+            if (InvokeRequired) { BeginInvoke(new Action(() => Send(fields))); return; }
             var m = string.Join(PageBridge.Sep.ToString(), fields);
             if (fields[0] != "save") { Busy = true; RaiseStateChanged(); }
             if (pageReady) web.CoreWebView2.PostWebMessageAsString(m);

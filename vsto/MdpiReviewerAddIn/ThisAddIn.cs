@@ -24,8 +24,7 @@ namespace MdpiReviewerAddIn
         {
             // Ribbon callbacks can run without a WinForms context; async code in the pane needs one
             // so that it returns to Word's UI thread.
-            if (!(SynchronizationContext.Current is WindowsFormsSynchronizationContext))
-                SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+            EnsureUiContext();
             AddInPaths.ClearInbox();
             // The ribbon shows the state of the active window's pane.
             Application.WindowActivate += (d, w) => RefreshRibbon();
@@ -50,6 +49,7 @@ namespace MdpiReviewerAddIn
         /// <summary>Ribbon "Check this document": checks the open .docx with the chosen parts.</summary>
         internal async void CheckActiveDocument()
         {
+            EnsureUiContext();
             if (!HasDocument() || !HasPart()) return;
             var path = ReviewerPane.ReadableDocxPath(Application.ActiveDocument);
             if (path == null) return;
@@ -63,6 +63,7 @@ namespace MdpiReviewerAddIn
             if (!HasDocument()) return;
             var path = PickFile("Choose the XML file to check", "XML file (*.xml)|*.xml");
             if (path == null) return;
+            EnsureUiContext();
             var pane = ShowPane();
             await pane.CheckAsync(path, PartMain, PartRef, PartDoc, false);
         }
@@ -85,6 +86,7 @@ namespace MdpiReviewerAddIn
             {
                 other = PickFile("Choose the XML file to compare with this Word document", "XML file (*.xml)|*.xml");
                 if (other == null) return;
+                EnsureUiContext();
                 await ShowPane().CompareAsync(mode, doc, other, doc);
             }
             else
@@ -96,6 +98,7 @@ namespace MdpiReviewerAddIn
                     ReviewerPane.Info("That is the open document. Choose the Original file (before layout).");
                     return;
                 }
+                EnsureUiContext();
                 await ShowPane().CompareAsync(mode, other, doc, doc);
             }
         }
@@ -125,6 +128,16 @@ namespace MdpiReviewerAddIn
         }
 
         // ---- helpers ----
+
+        /// <summary>
+        /// Ribbon callbacks, and code after a modal dialog, can run on Word's UI thread with no
+        /// SynchronizationContext; async code then resumes on a worker thread. Put one back.
+        /// </summary>
+        private static void EnsureUiContext()
+        {
+            if (!(SynchronizationContext.Current is WindowsFormsSynchronizationContext))
+                SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+        }
 
         private ReviewerPane ShowPane()
         {
