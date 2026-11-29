@@ -726,13 +726,11 @@ async function compareXml(docxBuf, xmlText, opts) {
         if (/^S\d/.test(m[2]) || (/^[A-Z]$/.test(m[2]) && !/^Append/.test(m[1])) || /^\s*(of|in)\s/.test(sv.slice(m.index + m[0].length))) continue; nUL++; sPush(n.parentNode, { kind: 'xlink', sub: 'unlinked', from: m[0], check: true }, m[0].length, m[0]); }
     }
   });
-  // equations: display style and ids
+  // equations: display style (a <disp-formula> without an id is not reported, per Both 2026-11-29)
   const dfs = [...X.getElementsByTagName('disp-formula')];
-  const anyFid = dfs.some(d => d.getAttribute('id'));
   dfs.forEach(d => {
     const lbl = ((xFirst(d, 'label') || {}).textContent || '').trim();
     [...d.getElementsByTagNameNS(MMLNS, 'math')].forEach(m => { if ((m.getAttribute('display') || '') !== 'block' && !(m.parentNode && m.parentNode.closest && m.parentNode.closest('inline-formula'))) sPush(d, { kind: 'xstruct', sub: 'dispblock', lbl, xline: xlineOf(m) }); });
-    if (anyFid && !d.getAttribute('id')) sPush(d, { kind: 'xstruct', sub: 'noid', lbl, check: true });
   });
   [...X.getElementsByTagName('inline-formula')].forEach(f => [...f.getElementsByTagNameNS(MMLNS, 'math')].forEach(m => { if (m.getAttribute('display') === 'block') sPush(f, { kind: 'xstruct', sub: 'inlineblock', xline: xlineOf(m) }); }));
   // lists: Word numbering format ↔ list-type
@@ -922,7 +920,6 @@ async function compareXml(docxBuf, xmlText, opts) {
         switch (it.sub) {
           case 'dispblock': return tx(`${E0}: <mml:math> ใน <disp-formula> ไม่มี display="block" จึงแสดงแบบสมการในบรรทัด (เศษส่วนเล็ก ขอบเขตของ ∑ อยู่ข้าง) → ใส่ display="block"`, `${E0}: add display="block" to <mml:math>`);
           case 'inlineblock': return tx('สมการในบรรทัด: <mml:math> ใน <inline-formula> มี display="block" จึงแสดงเป็นสมการแยกบรรทัด → เอา display="block" ออก', 'Inline equation: remove display="block"');
-          case 'noid': return tx(`${E0}: <disp-formula> นี้ไม่มี id ทั้งที่สมการอื่นมี จึงลิงก์มาที่สมการนี้ไม่ได้`, `${E0}: add an id to <disp-formula>`);
           case 'list': { const F = { bullet: tx('สัญลักษณ์หัวข้อย่อย (bullet)', 'bullets'), decimal: tx('ตัวเลข 1. 2. 3.', 'numbers 1. 2. 3.'), lowerLetter: 'a. b. c.', upperLetter: 'A. B. C.', lowerRoman: 'i. ii. iii.', upperRoman: 'I. II. III.' }; return tx(`รายการ: Word ใช้${F[it.from] || it.from} แต่ XML ใส่ list-type="${it.to}" → ควรเป็น list-type="${it.want}"`, `List: list-type="${it.to}" → "${it.want}" (Word uses ${F[it.from] || it.from})`); }
           case 'listsym': return tx(`รายการ: Word ใช้สัญลักษณ์ “${it.from}” แต่ XML ใส่ list-type="bullet" ซึ่งจะแสดงเป็น • → ควรเป็น list-type="simple" และใส่สัญลักษณ์ใน <label> หรือพิมพ์ไว้หน้าข้อความ`, `List: list-type="bullet" → "simple", with “${it.from}” in <label>`);
           case 'listnosym': return tx(`รายการ: Word ใช้สัญลักษณ์ “${it.from}” แต่รายการ list-type="simple" ใน XML ไม่มีสัญลักษณ์ (ไม่มี <label> และไม่ได้พิมพ์ไว้หน้าข้อความ)`, `List: add “${it.from}” in <label> (list-type="simple" shows no symbol)`);
