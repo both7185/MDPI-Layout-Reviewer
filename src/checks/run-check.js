@@ -219,6 +219,18 @@ function runCheck(model, opts) {
     if (used.every(k => k === 'math')) return true;
     return used.length === 1 && T.rows.length === 1;
   };
+  // a table used only to lay out pictures (figure panels, OLE graphs), maybe with short panel
+  // labels such as “(a)”: it is part of a figure, not a data table (Both 2026-11-29)
+  const isPictureTable = T => {
+    let pics = 0;
+    for (const row of T.rows) for (const c of row) {
+      if (c.paras.every(p => p.empty)) continue;
+      if (c.paras.some(p => p.drawings.some(d => !d.oleEq))) { pics++; continue; }
+      const txt = c.paras.map(textOf).join(' ').replace(/[\uFFFC\s]+/g, ' ').trim();
+      if (!/^\(?[a-z]\)?[.:]?(\s.{0,60})?$/i.test(txt)) return false;
+    }
+    return pics > 0;
+  };
   let afterEquation = false;
   for (let bi = 0; bi < blocks.length; bi++) {
     const b = blocks[bi];
@@ -230,7 +242,7 @@ function runCheck(model, opts) {
     if (b.kind === 'tbl') {
       const T = b.t;
       const isEq = isEquationTable(T, blocks, bi);
-      T.kind = isEq ? 'equation' : (zone === 'back' && backKey === 'abbrev' ? 'abbrev' : 'data');
+      T.kind = isEq ? 'equation' : isPictureTable(T) ? 'figure' : (zone === 'back' && backKey === 'abbrev' ? 'abbrev' : 'data');
       T.zone = zone; T.backKey = backKey;
       T.paras.forEach(P => { P.role = isEq ? (P.empty || P.hasMath || P.oleEq || EQ_LABEL.test(textOf(P)) ? 'equation_cell' : 'table_cell') : (T.kind === 'abbrev' ? 'abbrev_cell' : 'table_cell'); });
       afterEquation = isEq;
@@ -532,7 +544,8 @@ function runCheck(model, opts) {
     } else if (art0 > 0 && !jm) {
       // theses, reports, patents, standards, software, online resources: Title Case (book titles in italics are already checked)
       const rest = t.slice(art0, E0);
-      const endM = rest.match(/\.\s|;\s|\.$|\s\(accessed|\sAvailable online/);
+      // the title ends before “, 8th ed.” (the edition is lowercase by the MDPI rule, Both 2026-11-29)
+      const endM = rest.match(/\.\s|;\s|\.$|\s\(accessed|\sAvailable online|,\s*\d+(?:st|nd|rd|th)\s+(?:ed|edn|edition)\b/i);
       const a = art0, b = art0 + (endM ? endM.index : rest.length);
       const seg = t.slice(a, b);
       if (seg.split(/\s+/).length >= 2 && !allFmt(P, a, b, f => f.i) && !/^(Available online|Accessed)/.test(seg)) {
@@ -1504,7 +1517,7 @@ function runCheck(model, opts) {
       })));
       continue;
     }
-    if (T.kind === 'abbrev') continue;
+    if (T.kind === 'abbrev' || T.kind === 'figure') continue;
     // table text may be 8–10 pt, but one size throughout the table
     {
       const cnt = new Map(), firstAt = new Map();
