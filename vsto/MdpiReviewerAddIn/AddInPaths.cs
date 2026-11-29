@@ -39,8 +39,20 @@ namespace MdpiReviewerAddIn
             {
                 var d = Path.Combine(DataFolder, "inbox");
                 if (!Directory.Exists(d)) return;
-                foreach (var f in Directory.GetFiles(d))
+                foreach (var f in Directory.GetFiles(d, "*", SearchOption.AllDirectories))
                     try { File.Delete(f); } catch { /* still open: removed next time */ }
+            }
+            catch { }
+        }
+
+        /// <summary>Deletes one copy, given as the page's inbox path ("o/name.docx").</summary>
+        public static void DeleteFromInbox(string rel)
+        {
+            try
+            {
+                var root = Path.GetFullPath(Path.Combine(DataFolder, "inbox")) + Path.DirectorySeparatorChar;
+                var f = Path.GetFullPath(Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar)));
+                if (f.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(f)) File.Delete(f);
             }
             catch { }
         }

@@ -5,8 +5,9 @@ Add-in สำหรับ Word ที่เปิดตัวตรวจ MDPI L
 
 - โค้ดตัวตรวจไม่ได้เขียนใหม่ ตอน build จะสร้างหน้า `index.html` จาก `../src` (คำสั่งเดียวกับเว็บ) แล้วฝังไว้ในโฟลเดอร์ `web\` ของ add-in
 - หน้าเว็บแสดงผลด้วย WebView2 (ส่วนประกอบของ Windows 10/11) และ add-in **บล็อกทุก request** ที่ไม่ใช่ไฟล์ในเครื่อง (`https://reviewer.local/` และ `https://inbox.reviewer.local/`) ลิงก์ออกเน็ต ฟอนต์จาก Google และหน้าต่าง popup ถูกปิดหมด
-- ปุ่ม **Check this document** จะ copy ไฟล์ .docx ที่เปิดอยู่ไปไว้ชั่วคราวที่ `%LOCALAPPDATA%\MDPILayoutReviewer\inbox` ให้หน้าตรวจอ่าน แล้วลบทิ้งทันทีที่อ่านเสร็จ
-- ปุ่มดาวน์โหลดผล (Word file with comments / .txt report) จะถามว่าจะเซฟไว้ที่ไหน แล้วถามว่าจะเปิดใน Word เลยไหม
+- ปุ่มและตัวเลือกทั้งหมดอยู่บนแท็บ **MDPI** ของ ribbon (ดูหัวข้อ "ใช้งานจาก ribbon") แถบด้านขวาแสดงแค่ผลตรวจ
+- ไฟล์ที่ตรวจจะถูก copy ไว้ชั่วคราวที่ `%LOCALAPPDATA%\MDPILayoutReviewer\inbox` ให้หน้าตรวจอ่าน แล้วลบทิ้งทันทีที่อ่านเสร็จ
+- ปุ่ม Save บน ribbon (Word file with comments / .txt report) จะถามว่าจะเซฟไว้ที่ไหน แล้วถามว่าจะเปิดใน Word เลยไหม
 
 โฟลเดอร์นี้ **ไม่กระทบเว็บ GitHub Pages**: เว็บสร้างจาก `src/` และ `data/` เท่านั้น และ workflow ข้ามการเปลี่ยนแปลงใน `vsto/`
 
@@ -30,7 +31,7 @@ Add-in สำหรับ Word ที่เปิดตัวตรวจ MDPI L
    - เสร็จแล้วจะได้โฟลเดอร์ `vsto\dist\MDPILayoutReviewer\`
 3. เข้าโฟลเดอร์นั้น ดับเบิลคลิก `install.bat`
    - Windows จะเด้งถามว่าจะติดตั้งใบรับรอง "MDPI Layout Reviewer (test)" ไหม ให้กด **Yes**
-4. เปิด Word เปิดไฟล์ .docx จะมีแท็บ **MDPI** > กด **Check this document** > กดปุ่ม **Check and create the comment file** ในแถบด้านขวา
+4. เปิด Word เปิดไฟล์ .docx จะมีแท็บ **MDPI** > กด **Check this document** ผลตรวจจะขึ้นในแถบด้านขวา
 
 ถอนการติดตั้ง: ปิด Word แล้วดับเบิลคลิก `uninstall.bat` ในโฟลเดอร์เดียวกัน
 
@@ -42,6 +43,22 @@ Add-in สำหรับ Word ที่เปิดตัวตรวจ MDPI L
 4. ปิด Word เพื่อหยุด debug
 
 > ถ้าเคย install.bat ไว้แล้ว และกด F5 ด้วย Word จะเห็น add-in สองตัว ให้ uninstall ตัวที่ติดตั้งก่อน
+
+## ใช้งานจาก ribbon (แท็บ MDPI)
+
+| กลุ่ม | ปุ่ม / ตัวเลือก | ทำอะไร |
+| --- | --- | --- |
+| Layout check | **Check this document** | ตรวจไฟล์ .docx ที่เปิดอยู่ทันที (ถ้ายังไม่เซฟจะถามก่อน) |
+| | ช่องติ๊ก **Main text / References / Whole document** | เลือกส่วนที่จะตรวจ (ค่าเริ่มต้นติ๊กครบ เหมือนในเว็บ) |
+| | **Check XML file...** | เลือกไฟล์ .xml มาตรวจตาม MDPI XML guideline (ไม่แก้ไฟล์ XML) |
+| | **Save Word file with comments** | เซฟผลของการตรวจล่าสุด (ถ้าตรวจ XML ปุ่มจะเป็น Save the report (.txt)) กดได้เมื่อมีผลแล้ว |
+| Content compare | ตัวเลือก **Compare**: Main text / References / XML to Word | เลือกแบบที่จะเทียบ |
+| | **Compare with Original...** | Main text / References: ไฟล์ที่เปิดอยู่คือไฟล์ Done (หลังจัดหน้า) เลือกไฟล์ Original (ก่อนจัดหน้า) แล้วเทียบให้ทันที |
+| | **Compare with XML...** | (โหมด XML to Word) ไฟล์ที่เปิดอยู่คือไฟล์ Word ที่ถูกต้อง เลือกไฟล์ .xml มาเทียบ |
+| | **Save Original with comments** | เซฟผลการเทียบล่าสุดเป็นไฟล์ Word พร้อม comment |
+| View | **Results pane** | เปิด/ปิดแถบผลตรวจด้านขวา |
+
+ผลตรวจแยกตามหน้าต่าง Word: แต่ละไฟล์ที่เปิดมีแถบผลของตัวเอง และปุ่ม Save จะเซฟผลของหน้าต่างที่ใช้อยู่
 
 ## แจกให้คนอื่นในบริษัท
 
@@ -66,8 +83,9 @@ Add-in สำหรับ Word ที่เปิดตัวตรวจ MDPI L
 | ไฟล์ | หน้าที่ |
 | --- | --- |
 | `MdpiReviewerAddIn/ThisAddIn.cs` | เริ่ม add-in, แถบด้านข้างแยกต่อหน้าต่าง Word |
-| `MdpiReviewerAddIn/ReviewerRibbon.cs` | แท็บ MDPI บน ribbon |
-| `MdpiReviewerAddIn/ReviewerPane.cs` | WebView2, ตัวบล็อกเน็ต, ส่งไฟล์ที่เปิดอยู่เข้าหน้าตรวจ, เซฟผล |
+| `MdpiReviewerAddIn/ReviewerRibbon.cs` | แท็บ MDPI บน ribbon (ปุ่ม ตัวเลือก และสถานะเปิด/ปิดปุ่ม) |
+| `MdpiReviewerAddIn/PageBridge.cs` | script ที่ add-in ใส่ในหน้าตรวจ: ให้ ribbon สั่งหน้าเว็บ และซ่อนฟอร์มให้แถบแสดงแค่ผล (ไม่แก้ `src/`) |
+| `MdpiReviewerAddIn/ReviewerPane.cs` | WebView2, ตัวบล็อกเน็ต, ส่งไฟล์เข้าหน้าตรวจ, เซฟผล |
 | `MdpiReviewerAddIn/AddInPaths.cs` | โฟลเดอร์ที่ใช้ (ที่ติดตั้ง, WebView2 profile, inbox) |
 | `MdpiReviewerAddIn/ThisAddIn.Designer.*` | ไฟล์มาตรฐานของ VSTO |
 | `make-test-cert.ps1` | สร้างใบรับรองทดสอบ + `signing.props` (ไม่ commit) |
