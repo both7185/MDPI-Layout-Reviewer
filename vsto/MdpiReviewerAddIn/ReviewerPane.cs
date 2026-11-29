@@ -43,7 +43,9 @@ namespace MdpiReviewerAddIn
         {
             web = new WebView2 { Dock = DockStyle.Fill };
             Controls.Add(web);
-            Load += async (s, e) => await InitAsync();
+            // WebView2 must be set up and used on this (the UI) thread, so the awaits in InitAsync
+            // need the WinForms context, which Office may have dropped (e.g. after a file dialog).
+            Load += async (s, e) => { ThisAddIn.EnsureUiContext(); await InitAsync(); };
         }
 
         private async Task InitAsync()

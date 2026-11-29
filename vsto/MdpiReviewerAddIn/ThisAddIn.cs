@@ -133,7 +133,7 @@ namespace MdpiReviewerAddIn
         /// Ribbon callbacks, and code after a modal dialog, can run on Word's UI thread with no
         /// SynchronizationContext; async code then resumes on a worker thread. Put one back.
         /// </summary>
-        private static void EnsureUiContext()
+        internal static void EnsureUiContext()
         {
             if (!(SynchronizationContext.Current is WindowsFormsSynchronizationContext))
                 SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
