@@ -8,3 +8,5 @@ dist/
 *.pfx
 *.cer
 signing.props
+# Test certificate folder made by make-test-cert.ps1 (thumbprint.txt too)
+cert/

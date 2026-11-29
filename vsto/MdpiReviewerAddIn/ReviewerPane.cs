@@ -246,7 +246,7 @@ namespace MdpiReviewerAddIn
             foreach (var c in s)
             {
                 if (c == '"' || c == '\\') b.Append('\\').Append(c);
-                else if (c < 0x20 || c == ' ' || c == ' ') b.AppendFormat("\\u{0:x4}", (int)c);
+                else if (c < 0x20 || c == (char)0x2028 || c == (char)0x2029) b.AppendFormat("\\u{0:x4}", (int)c);
                 else b.Append(c);
             }
             return b.Append('"').ToString();
