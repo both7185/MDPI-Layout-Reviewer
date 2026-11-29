@@ -4,7 +4,7 @@ Add-in สำหรับ Word ที่เปิดตัวตรวจ MDPI L
 ทำงาน **offline ทั้งหมด** ไฟล์ต้นฉบับไม่ออกจากเครื่อง
 
 - โค้ดตัวตรวจไม่ได้เขียนใหม่ ตอน build จะสร้างหน้า `index.html` จาก `../src` (คำสั่งเดียวกับเว็บ) แล้วฝังไว้ในโฟลเดอร์ `web\` ของ add-in
-- หน้าเว็บแสดงผลด้วย WebView2 (ส่วนประกอบของ Windows 10/11) และ add-in **บล็อกทุก request** ที่ไม่ใช่ไฟล์ในเครื่อง (`https://reviewer.local/` และ `https://inbox.reviewer.local/`) ลิงก์ออกเน็ต ฟอนต์จาก Google และหน้าต่าง popup ถูกปิดหมด
+- หน้าเว็บแสดงผลด้วย WebView2 (ส่วนประกอบของ Windows 10/11) และ add-in **ตัดเน็ตสองชั้น** (ดูหัวข้อ "พิสูจน์ว่าไม่มีอะไรออกเน็ต") ลิงก์ออกเน็ตและหน้าต่าง popup ถูกปิดหมด ฟอนต์จาก Google ถูกตัดออกจากหน้าของ add-in ตอน build (ใช้ฟอนต์ของ Windows แทน)
 - ปุ่มและตัวเลือกทั้งหมดอยู่บนแท็บ **MDPI** ของ ribbon (ดูหัวข้อ "ใช้งานจาก ribbon") แถบด้านขวาแสดงแค่ผลตรวจ
 - ไฟล์ที่ตรวจจะถูก copy ไว้ชั่วคราวที่ `%LOCALAPPDATA%\MDPILayoutReviewer\inbox` ให้หน้าตรวจอ่าน แล้วลบทิ้งทันทีที่อ่านเสร็จ
 - ปุ่ม Save บน ribbon (Word file with comments / .txt report) จะถามว่าจะเซฟไว้ที่ไหน แล้วถามว่าจะเปิดใน Word เลยไหม
@@ -60,6 +60,33 @@ Add-in สำหรับ Word ที่เปิดตัวตรวจ MDPI L
 
 ผลตรวจแยกตามหน้าต่าง Word: แต่ละไฟล์ที่เปิดมีแถบผลของตัวเอง และปุ่ม Save จะเซฟผลของหน้าต่างที่ใช้อยู่
 
+## พิสูจน์ว่าไม่มีอะไรออกเน็ต
+
+**ชั้นที่ 1: ตัวบล็อก request** (`ReviewerPane.cs`) ทุก request ของหน้าตรวจที่ไม่ใช่ `https://reviewer.local/` (โฟลเดอร์ `web\` ของ add-in) หรือ `https://inbox.reviewer.local/` (โฟลเดอร์ inbox ในเครื่อง) ถูกตอบกลับด้วย 403 จากในเครื่องทันที ไม่มีการส่งออกไป การเปลี่ยนหน้าไปเว็บอื่นและ popup ถูกยกเลิก
+
+**ชั้นที่ 2: ตัด WebView2 ออกจากเน็ต** (`ReviewerPane.BrowserArguments`) ตอนเปิด WebView2 จะใส่ switch ให้ไม่มีชื่อเว็บไหน resolve ได้ (`--host-resolver-rules="MAP * ~NOTFOUND"`) และให้การเชื่อมต่อด้วย IP วิ่งไปที่ proxy ที่ไม่มีอยู่จริงในเครื่อง (`--proxy-server=http://127.0.0.1:9`) และปิดงานเบื้องหลังของ WebView2 เอง (update, sync, ping, SmartScreen) ต่อให้ชั้นที่ 1 พลาด ก็ยังออกเน็ตไม่ได้
+
+**ตอน build** `offline-page.mjs` ลบ `<link>` ที่ชี้ออกเน็ต (Google Fonts) ออกจากหน้าของ add-in เพราะ `preconnect` จะเปิดการเชื่อมต่อไป Google ก่อนมี request ด้วยซ้ำ และ build จะ fail ถ้าหน้ายังมีอะไรที่โหลดจากเน็ตเอง
+
+**ทดสอบเอง:** หลัง build รัน
+```
+powershell -ExecutionPolicy Bypass -File vsto\verify-offline.ps1
+```
+script จะเปิด WebView2 แบบเดียวกับ add-in (นอก Word) โหลดหน้าตรวจ สั่งให้หน้าพยายามต่อไป Google, Microsoft, 8.8.8.8 และ example.com แล้วนับการเชื่อมต่อ TCP/UDP ของ process WebView2 ชุดนั้น ทำ 3 รอบ:
+1. ค่าแบบ add-in (สองชั้น): ต้องได้ 0 การเชื่อมต่อ
+2. เฉพาะชั้นที่ 2 (ปิดตัวบล็อก): ต้องได้ 0 การเชื่อมต่อ และทุก request ล้มเหลว
+3. รอบควบคุม (ไม่บล็อกอะไร): ต้องเห็นการเชื่อมต่อ เพื่อยืนยันว่าวิธีวัดใช้ได้จริง
+
+จบด้วย `RESULT: PASS` หรือ `FAIL` ใช้ `-AddInFolder "%LOCALAPPDATA%\MDPILayoutReviewer\AddIn"` เพื่อทดสอบตัวที่ติดตั้งแล้วแทน
+
+**ตรวจขณะใช้งานจริงใน Word:** เปิด Word กด Check this document แล้วรันใน PowerShell (ควรได้ว่างเปล่า):
+```
+$ids = (Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | ? CommandLine -like '*MDPILayoutReviewer*').ProcessId
+Get-NetTCPConnection | ? { $ids -contains $_.OwningProcess -and $_.State -notin 'Bound','Listen' }
+```
+
+ขอบเขต: การพิสูจน์นี้ครอบคลุม add-in และหน้าตรวจ ตัว Word เองมีการต่อเน็ตของ Microsoft ตามปกติ (เช่น ลิขสิทธิ์ Office, OneDrive/AutoSave ถ้าไฟล์อยู่บน OneDrive) ซึ่ง add-in ไม่ได้ควบคุม ถ้าต้องการให้ไฟล์ไม่ออกจากเครื่องเลย ให้เก็บไฟล์ไว้ในโฟลเดอร์ปกติ ไม่ใช่ OneDrive/SharePoint
+
 ## แจกให้คนอื่นในบริษัท
 
 ส่งโฟลเดอร์ `dist\MDPILayoutReviewer\` ทั้งโฟลเดอร์ (zip ก็ได้) ให้ผู้ใช้ดับเบิลคลิก `install.bat` เหมือน add-in VBA เดิม ไม่ต้องใช้สิทธิ์ admin
@@ -88,6 +115,8 @@ Add-in สำหรับ Word ที่เปิดตัวตรวจ MDPI L
 | `MdpiReviewerAddIn/ReviewerPane.cs` | WebView2, ตัวบล็อกเน็ต, ส่งไฟล์เข้าหน้าตรวจ, เซฟผล |
 | `MdpiReviewerAddIn/AddInPaths.cs` | โฟลเดอร์ที่ใช้ (ที่ติดตั้ง, WebView2 profile, inbox) |
 | `MdpiReviewerAddIn/ThisAddIn.Designer.*` | ไฟล์มาตรฐานของ VSTO |
+| `offline-page.mjs` | ตอน build: ลบลิงก์ออกเน็ตจากหน้าของ add-in และ fail ถ้ายังเหลือ |
+| `verify-offline.ps1` | ทดสอบว่า WebView2 ของ add-in ไม่เปิดการเชื่อมต่อเน็ตเลย |
 | `make-test-cert.ps1` | สร้างใบรับรองทดสอบ + `signing.props` (ไม่ commit) |
 | `build.bat` | build Release + ทำโฟลเดอร์ติดตั้ง `dist\` |
 | `installer/install.bat`, `installer/uninstall.bat` | ติดตั้ง/ถอนสำหรับ user ปัจจุบัน |

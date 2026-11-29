@@ -25,6 +25,7 @@ copy /y installer\install.bat "%OUT%\" >nul
 copy /y installer\uninstall.bat "%OUT%\" >nul
 copy /y cert\MdpiReviewer.cer "%OUT%\" >nul
 copy /y cert\thumbprint.txt "%OUT%\" >nul
+copy /y verify-offline.ps1 "%OUT%\" >nul
 echo.
 echo Done: %CD%\%OUT%
 echo Run install.bat in that folder (close Word first).

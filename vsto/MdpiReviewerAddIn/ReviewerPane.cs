@@ -21,6 +21,18 @@ namespace MdpiReviewerAddIn
         private const string AppHost = "reviewer.local";        // -> <add-in folder>\web
         private const string InboxHost = "inbox.reviewer.local"; // -> %LOCALAPPDATA%\MDPILayoutReviewer\inbox
 
+        /// <summary>
+        /// WebView2 start-up switches. The first line turns off WebView2's own background traffic
+        /// (updates, sync, pings, SmartScreen). The second cuts this WebView2 off from the network
+        /// altogether: no host name resolves, and anything addressed by IP goes to a proxy on this
+        /// computer that does not exist. The page needs no network: its two hosts are local folders.
+        /// vsto\verify-offline.ps1 uses the same switches.
+        /// </summary>
+        internal const string BrowserArguments =
+            "--disable-background-networking --disable-component-update --disable-sync " +
+            "--no-pings --disable-domain-reliability --disable-features=msSmartScreenProtection " +
+            "--host-resolver-rules=\"MAP * ~NOTFOUND\" --proxy-server=\"http://127.0.0.1:9\" --proxy-bypass-list=\"<-loopback>\"";
+
         private readonly WebView2 web;
         private bool pageReady;
         private readonly List<string> pending = new List<string>(); // messages sent before the page loaded
@@ -60,10 +72,7 @@ namespace MdpiReviewerAddIn
                 AddInPaths.UseLoaderFromAddInFolder();
                 Directory.CreateDirectory(AddInPaths.WebViewData);
 
-                // Turn off WebView2's own background traffic (updates, sync, pings, SmartScreen).
-                var options = new CoreWebView2EnvironmentOptions(
-                    "--disable-background-networking --disable-component-update --disable-sync " +
-                    "--no-pings --disable-domain-reliability --disable-features=msSmartScreenProtection");
+                var options = new CoreWebView2EnvironmentOptions(BrowserArguments);
                 var env = await CoreWebView2Environment.CreateAsync(null, AddInPaths.WebViewData, options);
                 await web.EnsureCoreWebView2Async(env);
                 var core = web.CoreWebView2;

@@ -148,6 +148,8 @@
     </Exec>
     <Error Condition="'$(NodeExit)' != '0'" Text="Node.js was not found. Install Node.js LTS, reopen Visual Studio, and build again." />
     <Exec Command="node &quot;$(MSBuildProjectDirectory)\..\..\scripts\build.mjs&quot; &quot;$(TargetDir)web\index.html&quot;" />
+    <!-- Removes the website's Google Fonts links (a preconnect opens a connection even when blocked). -->
+    <Exec Command="node &quot;$(MSBuildProjectDirectory)\..\offline-page.mjs&quot; &quot;$(TargetDir)web\index.html&quot;" />
   </Target>
 
   <ProjectExtensions>
