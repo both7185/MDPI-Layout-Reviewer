@@ -1,0 +1,10 @@
+# Visual Studio and build output
+.vs/
+bin/
+obj/
+*.user
+dist/
+# Signing: the test certificate and its thumbprint stay on the computer that made them
+*.pfx
+*.cer
+signing.props

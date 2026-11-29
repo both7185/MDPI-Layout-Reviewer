@@ -6,6 +6,10 @@ Everything runs in the browser. No file is uploaded anywhere.
 
 Live page: https://both7185.github.io/MDPI-Layout-Reviewer/
 
+## Word add-in
+
+`vsto/` holds an offline Word add-in (VSTO) that shows this same page in a Word task pane, with all network access blocked. It is built separately with Visual Studio and is not part of the website; see [`vsto/README.md`](vsto/README.md).
+
 ## Build
 
 The page is shipped as one self-contained `index.html`, but the source is split into files under `src/` and `data/`.
