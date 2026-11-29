@@ -8,3 +8,6 @@ regress-out.json
 *.xml
 *.htm
 test-files/
+
+# VSTO designer file (not a manuscript)
+!vsto/MdpiReviewerAddIn/ThisAddIn.Designer.xml
