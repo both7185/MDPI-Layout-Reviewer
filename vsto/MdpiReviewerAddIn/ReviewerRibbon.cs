@@ -27,13 +27,6 @@ namespace MdpiReviewerAddIn
                     supertip=""Reference list, incl. Title Case, species names, superscript/subscript"" />
           <checkBox id=""MdpiPartDoc"" label=""Whole document"" getPressed=""GetPressed"" onAction=""OnPart""
                     supertip=""Paper size, margins, language, hyphenation"" />
-          <separator id=""MdpiCheckSep"" />
-          <button id=""MdpiCheckXml"" label=""Check XML file..."" imageMso=""FileOpen""
-                  onAction=""OnCheckXml"" getEnabled=""GetEnabled""
-                  supertip=""Choose an .xml file and check it against the MDPI XML guideline. The XML file is not changed."" />
-          <button id=""MdpiSaveCheck"" getLabel=""GetLabel"" imageMso=""FileSave""
-                  onAction=""OnSaveCheck"" getEnabled=""GetEnabled""
-                  supertip=""Saves the result of the last Layout check: a copy of the Word file with comments, or the XML report (.txt)."" />
         </group>
         <group id=""MdpiContentCompare"" label=""Content compare"">
           <dropDown id=""MdpiCompareMode"" label=""Compare"" getSelectedItemIndex=""GetModeIndex"" onAction=""OnMode""
@@ -45,14 +38,16 @@ namespace MdpiReviewerAddIn
           </dropDown>
           <button id=""MdpiCompare"" getLabel=""GetLabel"" getSupertip=""GetSupertip"" size=""large""
                   imageMso=""ReviewCompareTwoVersions"" onAction=""OnCompare"" getEnabled=""GetEnabled"" />
-          <button id=""MdpiSaveCompare"" getLabel=""GetLabel"" imageMso=""FileSave""
-                  onAction=""OnSaveCompare"" getEnabled=""GetEnabled""
-                  supertip=""Saves the result of the last comparison as a Word file with comments."" />
         </group>
         <group id=""MdpiView"" label=""View"">
           <toggleButton id=""MdpiPane"" label=""Results pane"" size=""large"" imageMso=""WindowNew""
                         getPressed=""GetPressed"" onAction=""OnPane""
                         supertip=""Shows or hides the results of this window."" />
+        </group>
+        <group id=""MdpiXmlCheck"" label=""XML check"">
+          <button id=""MdpiCheckXml"" label=""Check XML file..."" size=""large"" imageMso=""FileOpen""
+                  onAction=""OnCheckXml"" getEnabled=""GetEnabled""
+                  supertip=""Choose an .xml file and check it against the MDPI XML guideline. The results appear in the pane. The XML file is not changed."" />
         </group>
       </tab>
     </tabs>
@@ -78,13 +73,7 @@ namespace MdpiReviewerAddIn
         public bool GetEnabled(Office.IRibbonControl control)
         {
             var p = AddIn.ActivePane();
-            var busy = p != null && p.Busy;
-            switch (control.Id)
-            {
-                case "MdpiSaveCheck": return p != null && p.CheckDone && !busy;
-                case "MdpiSaveCompare": return p != null && p.CompareDone && !busy;
-                default: return !busy;
-            }
+            return !(p != null && p.Busy);
         }
 
         public bool GetPressed(Office.IRibbonControl control)
@@ -101,13 +90,8 @@ namespace MdpiReviewerAddIn
 
         public string GetLabel(Office.IRibbonControl control)
         {
-            var p = AddIn.ActivePane();
             switch (control.Id)
             {
-                case "MdpiSaveCheck":
-                    return Saveify(p != null ? p.CheckSaveLabel : null, "Save Word file with comments");
-                case "MdpiSaveCompare":
-                    return Saveify(p != null ? p.CompareSaveLabel : null, "Save Original with comments");
                 case "MdpiCompare":
                     return ThisAddIn.CompareModes[AddIn.CompareMode] == "xml" ? "Compare with XML..." : "Compare with Original...";
                 default: return "";
@@ -123,20 +107,11 @@ namespace MdpiReviewerAddIn
 
         public int GetModeIndex(Office.IRibbonControl control) { return AddIn.CompareMode; }
 
-        /// <summary>The page's button says "Download ..."; on the ribbon it is "Save ...".</summary>
-        private static string Saveify(string pageLabel, string fallback)
-        {
-            if (string.IsNullOrEmpty(pageLabel)) return fallback;
-            return pageLabel.StartsWith("Download ", StringComparison.Ordinal) ? "Save " + pageLabel.Substring(9) : pageLabel;
-        }
-
         // ---- actions ----
 
         public void OnCheckDocument(Office.IRibbonControl control) { AddIn.CheckActiveDocument(); }
 
         public void OnCheckXml(Office.IRibbonControl control) { AddIn.CheckXmlFile(); }
-
-        public void OnSaveCheck(Office.IRibbonControl control) { AddIn.SaveCheckResult(); }
 
         public void OnPart(Office.IRibbonControl control, bool pressed)
         {
@@ -155,8 +130,6 @@ namespace MdpiReviewerAddIn
         }
 
         public void OnCompare(Office.IRibbonControl control) { AddIn.CompareActiveDocument(); }
-
-        public void OnSaveCompare(Office.IRibbonControl control) { AddIn.SaveCompareResult(); }
 
         public void OnPane(Office.IRibbonControl control, bool pressed) { AddIn.SetPaneVisible(pressed); }
     }
