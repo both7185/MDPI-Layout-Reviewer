@@ -3,10 +3,10 @@ name: Build and deploy
 on:
   push:
     branches: [main]
-    # the Word add-in in vsto/ is not part of the website
-    paths-ignore: ['vsto/**']
+    # the Word add-in in vsto/ and XML Preview in xml-preview/ are not part of the website
+    paths-ignore: ['vsto/**', 'xml-preview/**']
   pull_request:
-    paths-ignore: ['vsto/**']
+    paths-ignore: ['vsto/**', 'xml-preview/**']
   workflow_dispatch:
 
 permissions:

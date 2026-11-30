@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    XML Preview: a small Windows program that shows a JATS XML file laid out like an article web
+    page and updates it every time the file is saved. Offline: see ../README.md.
+    .NET Framework 4.8 is part of Windows 10/11, so nothing extra has to be installed to run it.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>XmlPreview</RootNamespace>
+    <AssemblyName>XmlPreview</AssemblyName>
+    <Product>XML Preview</Product>
+    <Description>Shows a JATS XML file laid out like an article web page, offline.</Description>
+    <Version>1.0.0</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Same WebView2 SDK as the Word add-in. It uses the Edge WebView2 Runtime that ships with Windows 10/11. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <!-- Lets the project build without the .NET Framework 4.8 targeting pack installed. -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+
+  <!-- The page (../web) is copied next to the program as web\ -->
+  <ItemGroup>
+    <Content Include="..\web\**\*" LinkBase="web" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

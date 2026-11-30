@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Offline: this page loads nothing from the internet. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' https://files.preview.local blob: data:; img-src 'self' https://files.preview.local blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'">
+<title>XML Preview</title>
+<link rel="stylesheet" href="preview.css">
+</head>
+<body>
+<header class="appbar">
+  <button id="open-btn" type="button">Open XML…</button>
+  <button id="reload-btn" type="button" title="Read the file again">Reload</button>
+  <span id="file-name" class="file-name">XML preview</span>
+  <span id="status" class="status"></span>
+  <span class="spacer"></span>
+  <button id="notes-btn" type="button" class="notes-btn" hidden></button>
+  <ul id="notes" class="problems" hidden></ul>
+  <input id="file-input" type="file" accept=".xml,image/*" multiple hidden>
+</header>
+<div id="error-bar" class="error-bar" hidden></div>
+
+<div id="top" class="top"></div>
+
+<div class="page">
+  <nav id="nav-col" class="col-left"><div id="nav"></div></nav>
+  <main class="col-main">
+    <div id="empty" class="empty">
+      <h1>XML Preview</h1>
+      <p>Open a JATS XML file to see it laid out like an article web page.</p>
+      <p class="app-only">The preview updates by itself every time the file is saved.</p>
+      <p class="browser-only">In a browser: pick the .xml file (and its figure images, PNG/JPG) or drop them on this page.</p>
+    </div>
+    <div id="main"></div>
+  </main>
+  <aside id="side" class="col-right"></aside>
+</div>
+
+<div id="lightbox" class="lightbox" hidden><img alt=""></div>
+
+<script src="mathml.js"></script>
+<script src="jats-render.js"></script>
+<script src="viewer.js"></script>
+</body>
+</html>
