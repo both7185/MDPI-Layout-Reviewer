@@ -7,7 +7,6 @@ Add-in สำหรับ Word ที่เปิดตัวตรวจ MDPI L
 - หน้าเว็บแสดงผลด้วย WebView2 (ส่วนประกอบของ Windows 10/11) และ add-in **ตัดเน็ตสองชั้น** (ดูหัวข้อ "พิสูจน์ว่าไม่มีอะไรออกเน็ต") ลิงก์ออกเน็ตและหน้าต่าง popup ถูกปิดหมด ฟอนต์จาก Google ถูกตัดออกจากหน้าของ add-in ตอน build (ใช้ฟอนต์ของ Windows แทน)
 - ปุ่มและตัวเลือกทั้งหมดอยู่บนแท็บ **MDPI** ของ ribbon (ดูหัวข้อ "ใช้งานจาก ribbon") แถบด้านขวาแสดงแค่ผลตรวจ
 - ไฟล์ที่ตรวจจะถูก copy ไว้ชั่วคราวที่ `%LOCALAPPDATA%\MDPILayoutReviewer\inbox` ให้หน้าตรวจอ่าน แล้วลบทิ้งทันทีที่อ่านเสร็จ
-- ปุ่ม Save บน ribbon (Word file with comments / .txt report) จะถามว่าจะเซฟไว้ที่ไหน แล้วถามว่าจะเปิดใน Word เลยไหม
 
 โฟลเดอร์นี้ **ไม่กระทบเว็บ GitHub Pages**: เว็บสร้างจาก `src/` และ `data/` เท่านั้น และ workflow ข้ามการเปลี่ยนแปลงใน `vsto/`
 
@@ -50,15 +49,13 @@ Add-in สำหรับ Word ที่เปิดตัวตรวจ MDPI L
 | --- | --- | --- |
 | Layout check | **Check this document** | ตรวจไฟล์ .docx ที่เปิดอยู่ทันที (ถ้ายังไม่เซฟจะถามก่อน) |
 | | ช่องติ๊ก **Main text / References / Whole document** | เลือกส่วนที่จะตรวจ (ค่าเริ่มต้นติ๊กครบ เหมือนในเว็บ) |
-| | **Check XML file...** | เลือกไฟล์ .xml มาตรวจตาม MDPI XML guideline (ไม่แก้ไฟล์ XML) |
-| | **Save Word file with comments** | เซฟผลของการตรวจล่าสุด (ถ้าตรวจ XML ปุ่มจะเป็น Save the report (.txt)) กดได้เมื่อมีผลแล้ว |
 | Content compare | ตัวเลือก **Compare**: Main text / References / XML to Word | เลือกแบบที่จะเทียบ |
 | | **Compare with Original...** | Main text / References: ไฟล์ที่เปิดอยู่คือไฟล์ Done (หลังจัดหน้า) เลือกไฟล์ Original (ก่อนจัดหน้า) แล้วเทียบให้ทันที |
 | | **Compare with XML...** | (โหมด XML to Word) ไฟล์ที่เปิดอยู่คือไฟล์ Word ที่ถูกต้อง เลือกไฟล์ .xml มาเทียบ |
-| | **Save Original with comments** | เซฟผลการเทียบล่าสุดเป็นไฟล์ Word พร้อม comment |
 | View | **Results pane** | เปิด/ปิดแถบผลตรวจด้านขวา |
+| XML check | **Check XML file...** | เลือกไฟล์ .xml มาตรวจตาม MDPI XML guideline (ไม่แก้ไฟล์ XML) ผลขึ้นในแถบด้านขวา |
 
-ผลตรวจแยกตามหน้าต่าง Word: แต่ละไฟล์ที่เปิดมีแถบผลของตัวเอง และปุ่ม Save จะเซฟผลของหน้าต่างที่ใช้อยู่
+ผลตรวจแยกตามหน้าต่าง Word: แต่ละไฟล์ที่เปิดมีแถบผลของตัวเอง
 
 ## พิสูจน์ว่าไม่มีอะไรออกเน็ต
 

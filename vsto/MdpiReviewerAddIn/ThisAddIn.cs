@@ -103,10 +103,7 @@ namespace MdpiReviewerAddIn
             }
         }
 
-        // ---- Save and view ----
-
-        internal void SaveCheckResult() { var p = ActivePane(); if (p != null) p.Save("check"); }
-        internal void SaveCompareResult() { var p = ActivePane(); if (p != null) p.Save("cmp"); }
+        // ---- View ----
 
         /// <summary>Ribbon "Results pane": shows or hides the pane of the current window.</summary>
         internal void SetPaneVisible(bool visible)

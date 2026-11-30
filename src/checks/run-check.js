@@ -1,3 +1,35 @@
+// MathType “Convert Equations” to MathML text (the add-style step): <!-- MathType@Translator… --> <math>…</math>
+// <!-- MathType@End… --> typed as text, often over several paragraphs. It is an equation, not words: its characters
+// read as math (no format, case or symbol checks) and its paragraphs are not empty lines.
+function markMathTypeText(paras) {
+  const S0 = '<!-- MathType@Translator', E0 = 'MathType@End';
+  const mark = (P, s, e) => {
+    if (e <= s) return;
+    const fmt0 = P._fmt0 || (P._fmt0 = P.fmt);
+    (P.mtR = P.mtR || []).push([s, e]);
+    P.fmt = i => P.mtR.some(([a, b]) => i >= a && i < b) ? { math: true, font: PALATINO, size: 10 } : fmt0(i);
+    P.text = P.text.slice(0, s) + '\uFFFC'.repeat(e - s) + P.text.slice(e);
+    P.hasMath = true; P.empty = false;
+    P.mathOnly = P.text.replace(/[\uFFFC\s]/g, '').replace(/^\(?[A-Z]?\d+[a-z]?\)?$/, '').length === 0;
+  };
+  for (let k = 0; k < paras.length; k++) {
+    let from = 0;
+    for (let guard = 0; guard < 200; guard++) {
+      const P = paras[k]; const s = P.text.indexOf(S0, from); if (s < 0) break;
+      let endP = -1, endPos = -1;
+      for (let j = k; j < paras.length && j < k + 80; j++) {
+        const Q = paras[j]; const ei = Q.text.indexOf(E0, j === k ? s + S0.length : 0);
+        if (ei >= 0) { const cl = Q.text.indexOf('-->', ei); endPos = cl >= 0 ? cl + 3 : Q.text.length; endP = j; break; }
+      }
+      if (endP < 0) break;
+      for (let q = k; q <= endP; q++) { const Q = paras[q]; mark(Q, q === k ? s : 0, q === endP ? endPos : Q.text.length); if (q > k && q < endP) Q.empty = false; }
+      // an empty paragraph inside the block is part of it
+      for (let q = k + 1; q < endP; q++) if (!paras[q].text.length) { paras[q].empty = false; paras[q].hasMath = true; paras[q].mathOnly = true; }
+      if (endP > k) { k = endP - 1; break; }
+      from = endPos;
+    }
+  }
+}
 function runCheck(model, opts) {
   const L = opts.lang || 'en';
   const tx = (th, en) => L === 'th' ? th : en;
@@ -12,6 +44,7 @@ function runCheck(model, opts) {
     findings.push({ P, s, e, sev, cat, sec, msg, rule });
   };
   const paras = model.paras;
+  markMathTypeText(paras);
   const nonEmpty = paras.filter(p => !p.empty);
   const firstP = nonEmpty[0] || paras[0];
   const blocks = model.blocks;
@@ -992,7 +1025,8 @@ function runCheck(model, opts) {
         if (P.text[i] === '\uFFFC' || !P.fmt(i).i) { i++; continue; }
         let j = i; while (j < end && (P.fmt(j).i || /\s/.test(P.text[j]))) j++;
         let k = j; while (k > i && /[\s.,;:]/.test(P.text[k - 1])) k--;
-        if (k - i >= 8 && /\s/.test(P.text.slice(i, k))) {
+        // the paper status (in press, under review …) is lowercase italic, not a title
+        if (k - i >= 8 && /\s/.test(P.text.slice(i, k)) && !/^(?:submitted|in press|accepted|in preparation|manuscript in preparation|to be submitted|under review|forthcoming)$/i.test(P.text.slice(i, k).trim())) {
           const iss = titleCaseIssues(P, i, k);
           if (iss.length) add(P, iss[0].i, iss[iss.length - 1].i + iss[iss.length - 1].n, 'error', 'case', '7.12', `ชื่อหนังสือ/ชื่อเรื่องใน Reference ต้องเป็น Title Case: ${iss.slice(0, 6).map(x => `${x.w} → ${x.want}`).join(', ')}${iss.length > 6 ? ', …' : ''}`, `Book title, Title Case: ${iss.slice(0, 6).map(x => `${x.w} → ${x.want}`).join(', ')}${iss.length > 6 ? ', …' : ''}`, 'Title Element: Capitalize the first letters of substantives in book titles, conference titles, theses, patent titles, program titles, standard titles, software titles, online resource titles and reports.');
         }
