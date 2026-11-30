@@ -57,6 +57,39 @@ if (shots) await page.screenshot({ path: path.join(shots, 'error-bar.png') });
 await send({ type: 'xml', update: true, name: 'a.xml', path: 'C:\\x\\a.xml', xml });
 check(await page.evaluate(() => document.getElementById('error-bar').hidden), 'error bar gone after fix');
 
+// find (Ctrl+F)
+await page.evaluate(() => window.scrollTo(0, 0));
+await page.keyboard.press('Control+f');
+check(await page.evaluate(() => !document.getElementById('find').hidden && document.activeElement.id === 'find-input'), 'Ctrl+F opens the find box');
+await page.keyboard.type('digital twin');
+await page.waitForTimeout(300);
+const c1 = await page.textContent('#find-count');
+check(/^1 \/ \d+$/.test(c1) && +c1.split('/ ')[1] > 10, 'matches counted, case-insensitive: ' + c1);
+await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await page.keyboard.press('Shift+Enter');
+check((await page.textContent('#find-count')).startsWith('2 /'), 'Enter / Shift+Enter move: ' + await page.textContent('#find-count'));
+const y1 = await page.evaluate(() => window.scrollY);
+await page.fill('#find-input', 'Smart Cities 2025, 8');   // runs across <em> and <b> in a reference
+await page.waitForTimeout(300);
+check((await page.textContent('#find-count')) === '1 / 1', 'match across formatting in a reference: ' + await page.textContent('#find-count'));
+check(await page.evaluate(() => { const r = CSS.highlights.get('find-current'); const b = [...r][0].getBoundingClientRect(); return b.top > 0 && b.bottom < innerHeight; }), 'current match scrolled into view');
+await page.fill('#find-input', 'zzqqxx'); await page.waitForTimeout(300);
+check((await page.textContent('#find-count')) === 'No results', 'no results shown');
+await page.fill('#find-input', 'TFE-OF'); await page.waitForTimeout(300);
+await page.click('#find-case');
+const cs = await page.textContent('#find-count');
+await page.fill('#find-input', 'tfe-of'); await page.waitForTimeout(300);
+check((await page.textContent('#find-count')) === 'No results' && cs !== 'No results', 'Match case: ' + cs + ' vs lower case none');
+await page.click('#find-case');
+await page.fill('#find-input', 'TFE-OF'); await page.waitForTimeout(300);
+await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+const before2 = await page.textContent('#find-count');
+const yBefore = await page.evaluate(() => window.scrollY);
+await send({ type: 'xml', update: true, name: 'a.xml', path: 'C:\\x\\a.xml', xml });
+check((await page.textContent('#find-count')) === before2 && Math.abs(await page.evaluate(() => window.scrollY) - yBefore) < 5, 'find stays after a save, same match, no jump: ' + before2);
+await page.keyboard.press('Escape');
+check(await page.evaluate(() => document.getElementById('find').hidden && !CSS.highlights.has('find')), 'Esc closes find and clears highlights');
+void y1;
+
 // buttons and keys ask the program
 await page.click('#reload-btn'); await page.keyboard.press('F5'); await page.keyboard.press('Control+o');
 const sent = await page.evaluate(() => window.__sent.map(m => m.type));

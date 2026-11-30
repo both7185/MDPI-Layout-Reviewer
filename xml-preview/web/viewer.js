@@ -72,6 +72,7 @@
     $('status').className = 'status ok';
     flash();
     watchNav();
+    if (window.XmlFind) window.XmlFind.refresh();
   }
 
   function replace(el, content) {

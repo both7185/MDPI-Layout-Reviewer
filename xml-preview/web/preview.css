@@ -37,6 +37,19 @@ a:hover { text-decoration: underline; }
 .problems li[data-target]:hover { background: var(--band); }
 .problems li.error { color: var(--bad); }
 .problems li.warn { color: var(--warn); }
+/* ---------- find (Ctrl+F) ---------- */
+.find { position: fixed; top: 52px; right: 20px; z-index: 30; display: flex; align-items: center; gap: 4px; padding: 6px 8px;
+  background: #fff; border: 1px solid #c9ccd1; border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.15); font-size: 14px; line-height: 1.4; }
+.find[hidden] { display: none; }
+.find input { width: 260px; font: inherit; padding: 4px 8px; border: 1px solid #c9ccd1; border-radius: 4px; outline: none; }
+.find input:focus { border-color: var(--accent); }
+.find.none input { background: #fdecea; border-color: #f5c2bd; }
+.find-count { min-width: 72px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+.find button { font: inherit; min-width: 30px; padding: 3px 6px; border: 1px solid transparent; border-radius: 4px; background: none; cursor: pointer; }
+.find button:hover { border-color: #c9ccd1; }
+.find button[aria-pressed="true"] { background: #e6edfb; border-color: var(--accent); color: var(--accent); }
+::highlight(find) { background-color: #ffe58a; color: inherit; }
+::highlight(find-current) { background-color: #ff9a3c; color: #000; }
 .error-bar { position: sticky; top: 45px; z-index: 19; padding: 10px 20px; background: #fdecea; color: var(--bad); border-bottom: 1px solid #f5c2bd; font-size: 14px; }
 .error-bar span { font-family: Consolas, monospace; }
 

@@ -15,11 +15,20 @@
   <span id="file-name" class="file-name">XML preview</span>
   <span id="status" class="status"></span>
   <span class="spacer"></span>
+  <button id="find-btn" type="button" title="Find in the article (Ctrl+F)">Find</button>
   <button id="notes-btn" type="button" class="notes-btn" hidden></button>
   <ul id="notes" class="problems" hidden></ul>
   <input id="file-input" type="file" accept=".xml,image/*" multiple hidden>
 </header>
 <div id="error-bar" class="error-bar" hidden></div>
+<div id="find" class="find" role="search" hidden>
+  <input id="find-input" type="text" placeholder="Find in the article" spellcheck="false" autocomplete="off">
+  <span id="find-count" class="find-count"></span>
+  <button id="find-prev" type="button" title="Previous (Shift+Enter)">&#x2191;</button>
+  <button id="find-next" type="button" title="Next (Enter)">&#x2193;</button>
+  <button id="find-case" type="button" title="Match case" aria-pressed="false">Aa</button>
+  <button id="find-close" type="button" title="Close (Esc)">&#x2715;</button>
+</div>
 
 <div id="top" class="top"></div>
 
@@ -42,5 +51,6 @@
 <script src="mathml.js"></script>
 <script src="jats-render.js"></script>
 <script src="viewer.js"></script>
+<script src="find.js"></script>
 </body>
 </html>
