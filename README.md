@@ -48,6 +48,7 @@ All scripts are plain browser JavaScript (no modules). The engine files share on
 | `src/compare/docx/normalize.js` | Text normalising, tokens and package loading shared by both compare modes |
 | `src/compare/docx/compare-docx.js` | `compareDocx`: Original ↔ Done, main text or references |
 | `src/compare/xml/math.js` | Equations: OMML and MathML to a common linear form, and their diff |
+| `src/compare/xml/mathtype.js` | MathType equations (OLE objects): reads their MTEF data into the same linear form, so they are compared like Word equations |
 | `src/compare/xml/jats.js` | Reading the JATS XML side |
 | `src/compare/xml/word-side.js` | Reading the Word side for the XML compare (template styles, MathType, equation tables) |
 | `src/compare/xml/compare-xml.js` | `compareXml`: XML ↔ Word |
