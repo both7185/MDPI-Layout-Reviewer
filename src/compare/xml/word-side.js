@@ -17,9 +17,10 @@ function xFmtW(P, i) {
   }
   X_FW.set(c.r, e); return e;
 }
-// an equation made with MathType (an OLE object, Equation.DSMT4): Word keeps only a picture, so it is not compared
+// an equation made with MathType (an OLE object, Equation.DSMT4): read from its MTEF data (mathtype.js); one that cannot be read is compared by its label only
 const xIsOleEq = n => !!n && n.localName === 'object' && [...n.getElementsByTagName('*')].some(e => /Equation/i.test(e.getAttribute('ProgID') || ''));
 const X_OPQ = (P, pos) => ({ atom: true, lin: [{ c: '▣', opq: true }], math: true, opq: true, P, pos });
+const xOleAtom = (node, P, pos) => { const L = X_MTL.get(node); return L ? { atom: true, lin: L.map(x => ({ ...x, math: true })), math: true, P, pos } : X_OPQ(P, pos); };
 // MathType “Convert Equations” to MathML text: <!-- MathType@Translator… --> <math>…</math> <!-- MathType@End… --> typed as text, often over several paragraphs
 function xMtPrep(paras) {
   const S0 = '<!-- MathType@Translator', E0 = 'MathType@End';
@@ -56,7 +57,7 @@ function xDocStream(P, out, o = {}) {
     const c = P.chars[i]; const ch = P.text[i];
     // an empty equation (only a space) shows nothing, so it is not compared
     if (c && c.math) { const lin = linOmml(c.node); if (lin.every(x => !x.c || /^\s$/.test(x.c))) { if (lin.some(x => x.c)) out.push({ ch: ' ', P, pos: i }); continue; } out.push({ atom: true, lin: lin.map(x => ({ ...x, math: true })), math: true, P, pos: i }); continue; }
-    if ((c && c.drawing) || ch === '￼') { if (c && xIsOleEq(c.node)) out.push(X_OPQ(P, i)); continue; }
+    if ((c && c.drawing) || ch === '￼') { if (c && xIsOleEq(c.node)) out.push(xOleAtom(c.node, P, i)); continue; }
     const f = xFmtW(P, i);
     let g = ch;
     const symF = c && (c.sym ? isSymbolFont(c.sym) : (c.r && isSymbolFont(f.font)));

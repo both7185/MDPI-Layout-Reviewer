@@ -4,7 +4,7 @@ async function compareXml(docxBuf, xmlText, opts) {
   const O = await loadPackage(docxBuf);
   const removedComments = await stripAllComments(O.zip, O.dir, O.relsDoc, O.relsPath, O.files, O.rels);
   const M = buildModel(O.files);
-  X_MS = M.S; xMtPrep(M.paras);
+  X_MS = M.S; xMtPrep(M.paras); await xMtLoad(O, M.doc);
   try { const sx = await (O.zip.file((O.dir || 'word/') + 'settings.xml') || O.zip.file('word/settings.xml'))?.async('string'); const nl = sx && sx.match(/<m:naryLim\b[^>]*m:val="([^"]+)"/), il = sx && sx.match(/<m:intLim\b[^>]*m:val="([^"]+)"/); X_LIM.nary = nl ? nl[1] : 'undOvr'; X_LIM.int = il ? il[1] : 'subSup'; } catch (e) { X_LIM.nary = 'undOvr'; X_LIM.int = 'subSup'; }
   const { doc: X, lineOf, repairs } = xParse(typeof xmlText === 'string' ? xmlText : new TextDecoder().decode(xmlText), opts && opts.lang);
   const art = X.documentElement;
