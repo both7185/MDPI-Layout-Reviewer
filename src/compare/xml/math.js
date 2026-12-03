@@ -222,6 +222,9 @@ function xLinNorm(L) {
     const raw = x.c.replace(X_INV, '');
     let c = raw.replace(new RegExp(X_WS.source, 'g'), '');
     if (!c) { if (raw) pend = x.tsp ? null : pend === null ? null : true; continue; }
+    // a character above U+FFFF (𝚌, 𝒜 …) read one UTF-16 half at a time comes as two items: join them
+    const prev = A[A.length - 1];
+    if (/^[\uDC00-\uDFFF]$/.test(c) && prev && !prev.mk && /[\uD800-\uDBFF]$/.test(prev.c)) { A[A.length - 1] = { ...prev, c: prev.c + c }; pend = false; continue; }
     const sp = pend; pend = false; let first = true;
     c = c.normalize('NFC').replace(/̄̄/g, '̿').replace(/[-‐‑]/g, '−').replace(/['’]/g, '′');
     for (const g of c.match(/\P{M}\p{M}*|\p{M}+/gu) || [c]) {
@@ -297,7 +300,7 @@ function xCmpLin(A0, B0, opt) {
     if (x.dp) { if (seenDp.has(x.dp)) return; seenDp.add(x.dp); }
     stD.push({ sty: x.sty || y.sty, w: x.st, x: y.st, el: y.el || null, attr: y.el ? xStAttr(y.el) : null, acc: x.acc || y.acc || '', base: x.base || y.base || '', sym: x.pair || (x.sty === 'delim' ? x.c + '…' + (X_CLOSE[x.c] || x.c) : x.c) });
   };
-  if (ka !== kb) {
+  if (ka !== kb || A.length !== B.length) { // same text split differently still goes the slow way, never past the end of B
     let p = 0; while (p < A.length && p < B.length && A[p].c === B[p].c) p++;
     let q = 0; while (q < A.length - p && q < B.length - p && A[A.length - 1 - q].c === B[B.length - 1 - q].c) q++;
     const cut = (L, a, b) => xLinStr(L.slice(a, b));
