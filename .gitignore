@@ -7,6 +7,7 @@ regress-out.json
 *.doc
 *.xml
 *.htm
+*.pdf
 test-files/
 
 # VSTO designer file (not a manuscript)

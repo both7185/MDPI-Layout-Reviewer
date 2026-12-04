@@ -10,7 +10,8 @@
 //       { "type": "xml",   "word": "paper-fc.docx", "xml": "paper.xml" },
 //       { "type": "main",  "orig": "paper-ori.docx", "done": "paper-done.docx" },
 //       { "type": "ref",   "orig": "refs-ori.docx",  "done": "refs-done.docx" },
-//       { "type": "xmlcheck", "xml": "paper.xml" } ] }      ← Layout check of one XML file
+//       { "type": "xmlcheck", "xml": "paper.xml" },          ← Layout check of one XML file
+//       { "type": "pdf",   "pdf": "paper.pdf", "xml": "paper.xml" } ] }   ← XML ↔ PDF
 // Without --baseline, the candidate's results are written to --out (default regress-out.json)
 // so they can be compared later with --expect <that file>.
 // Needs Playwright with Chromium (`npm install` then `npx playwright install chromium`).
@@ -26,7 +27,7 @@ if (!args.manifest) { console.error('usage: node scripts/regress.mjs --manifest 
 const manDir = path.dirname(path.resolve(args.manifest));
 const jobs = JSON.parse(fs.readFileSync(args.manifest, 'utf8')).jobs;
 const abs = p => path.resolve(manDir, p);
-const label = j => j.type + ': ' + [j.file, j.word, j.xml, j.orig, j.done].filter(Boolean).map(p => path.basename(p)).join(' + ');
+const label = j => j.type + ': ' + [j.file, j.word, j.pdf, j.xml, j.orig, j.done].filter(Boolean).map(p => path.basename(p)).join(' + ');
 
 async function runAll(htmlPath) {
   const browser = await chromium.launch();
@@ -46,7 +47,7 @@ async function runAll(htmlPath) {
   const out = {};
   for (const j of jobs) {
     const keys = {};
-    for (const k of ['file', 'word', 'xml', 'orig', 'done']) if (j[k]) { const id = String(files.size); files.set(id, abs(j[k])); keys[k] = '/f/' + id; }
+    for (const k of ['file', 'word', 'pdf', 'xml', 'orig', 'done']) if (j[k]) { const id = String(files.size); files.set(id, abs(j[k])); keys[k] = '/f/' + id; }
     const t0 = Date.now();
     out[label(j)] = await page.evaluate(async ({ type, keys }) => {
       const get = async (k, asText) => { const r = await fetch(keys[k]); return asText ? r.text() : r.arrayBuffer(); };
@@ -55,6 +56,7 @@ async function runAll(htmlPath) {
         let res;
         if (type === 'check') res = await processDocx(await get('file'), { lang: 'en', parts: undefined, compact: false, includeCheck: true, author: 'MDPI Layout Checker' });
         else if (type === 'xmlcheck') res = checkXml(await get('xml', true), { lang: 'en' });
+        else if (type === 'pdf') res = await comparePdf(await get('pdf'), await get('xml', true), { lang: 'en' });
         else if (type === 'xml') res = await compareXml(await get('word'), await get('xml', true), { lang: 'en' });
         else res = await compareDocx(await get('orig'), await get('done'), { lang: 'en', mode: type });
         const r = { ...res };

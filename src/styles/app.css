@@ -180,6 +180,8 @@ div.part,div.part:hover{cursor:default;border-color:var(--line)}
 .chip .n{font-family:var(--mono);font-size:12px;margin-left:0;padding:0 7px;border-radius:999px;background:var(--bg);color:var(--ink-2)}
 .chip[aria-pressed="true"] .n{background:color-mix(in srgb,var(--sheet) 20%,transparent);color:var(--sheet)}
 .seg label[for^=cmode]{flex-basis:auto}
+/* four compare modes: two per row */
+.seg.seg-2{display:grid;grid-template-columns:1fr 1fr}
 @media (max-width:400px){.seg label{white-space:normal}}
 @media (pointer:coarse){.chip{min-height:44px}.seg label{min-height:44px}}
 .list{display:grid;gap:8px;align-content:start}

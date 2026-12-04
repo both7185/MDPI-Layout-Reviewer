@@ -130,6 +130,36 @@ const xInUrl = (P, pos) => { if (!P) return false; if (!P._urls) { P._urls = [];
 const xSt0 = (ctx = X_CTX0) => ({ i: false, b: false, sup: false, sub: false, ctx });
 const xSynth = (s, out, ctx, el, o = {}) => { for (const ch of s) out.push({ ch, i: !!o.i, b: !!o.b, sup: !!o.sup, sub: false, ctx, el, syn: true }); };
 
+// one reference as the text MDPI shows (element-citation: names “Surname, G.; …”, parts in order; mixed-citation: as written); true for an element-citation
+const X_REF_IT = /^(article-title|chapter-title|part-title|trans-title|data-title|italic)$/;
+function xRefStream(r, out) {
+  const cit = xEls(r, /^(mixed-citation|element-citation|citation-alternatives|nlm-citation)$/)[0];
+  if (!cit) return false;
+  const c0 = cit.localName === 'citation-alternatives' ? (xEls(cit, /citation$/)[0] || cit) : cit;
+  const mixed = c0.localName === 'mixed-citation';
+  const walk = (n, st) => {
+    for (let c = n.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType === 3) { if (mixed) xStream(c, out, st); continue; }
+      if (c.nodeType !== 1) continue;
+      const ln = c.localName;
+      if (ln === 'person-group') { xEls(c, /^(name|string-name|collab|etal)$/).forEach((nm, j) => { if (j) xSynth('; ', out, st.ctx, nm); if (nm.localName === 'etal') { xSynth('et al.', out, st.ctx, nm); return; } if (nm.localName === 'collab') { xStream(nm, out, st); return; } const s = xFirst(nm, 'surname'), g = xFirst(nm, 'given-names'), sf = xFirst(nm, 'suffix'); if (s) xStream(s, out, st); if (g) { xSynth(', ', out, st.ctx, nm); xStream(g, out, st); } if (sf) { xSynth(', ', out, st.ctx, nm); xStream(sf, out, st); } }); if (!mixed) xSynth(' ', out, st.ctx, c); continue; }
+      if (ln === 'label' || ln === 'object-id' || (ln === 'pub-id' && /^doi$/i.test(c.getAttribute('pub-id-type') || ''))) continue;
+      const ctx = { ...st.ctx, refIt: X_REF_IT.test(ln) || st.ctx.refIt, free: st.ctx.free || (!mixed && /^(comment|std|date-in-citation|uri|ext-link|isbn|issn|annotation|series|access-date)$/.test(ln)) };
+      // MDPI shows <pub-id pub-id-type="arxiv">2303.11366</pub-id> as “arXiv:2303.11366”
+      if (!mixed && ln === 'pub-id' && /^arxiv$/i.test(c.getAttribute('pub-id-type') || '') && !/^\s*arxiv/i.test(c.textContent)) xSynth('arXiv:', out, ctx, c);
+      // …and <pub-id pub-id-type="pmid">35182472</pub-id> as “PMID: 35182472” (likewise PMCID)
+      if (!mixed && ln === 'pub-id' && /^(pmid|pmcid)$/i.test(c.getAttribute('pub-id-type') || '') && !/^\s*pmc?id\s*:/i.test(c.textContent)) xSynth(c.getAttribute('pub-id-type').toUpperCase() + ': ', out, ctx, c);
+      // …and <isbn>978-3-030-10686-7</isbn> as “ISBN 978-3-030-10686-7” (likewise ISSN)
+      if (!mixed && (ln === 'isbn' || ln === 'issn') && !/^\s*is[bs]n/i.test(c.textContent)) xSynth(ln.toUpperCase() + ' ', out, ctx, c);
+      // …and <volume>1</volume> in a book (<element-citation publication-type="book">) as “Volume 1”
+      if (!mixed && ln === 'volume' && /^book$/i.test(c0.getAttribute('publication-type') || '') && !/^\s*vol/i.test(c.textContent)) xSynth('Volume ', out, ctx, c);
+      xStream(c, out, { ...st, ctx });
+      if (!mixed) xSynth(' ', out, ctx, c);
+    }
+  };
+  walk(c0, xSt0({ ref: true }));
+  return !mixed;
+}
 
 // a group or organisation written as a person (<name><surname>STROBE Initiative</surname></name>, no <given-names>) belongs in <collab>
 const X_ORG = /\b(Initiative|Group|Organi[sz]ation|Association|Society|Committee|Council|Agency|Institute|Institution|Department|Ministry|Office|Foundation|Consortium|Network|Cent(?:er|re)|Collaborat(?:ion|ive|ors)|Board|Commission|Panel|Team|Task Force|Working Party|Union|University|Bureau|Service|Company|Corporation|Federation|Alliance|Program(?:me)?|Project|Authority|Administration|Registry|Trust|Investigators|Inc|Ltd|LLC|GmbH|Co)\b\.?/;

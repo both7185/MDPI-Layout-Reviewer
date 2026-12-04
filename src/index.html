@@ -30,7 +30,7 @@
 
   <div class="tabs" role="tablist" aria-label="Choose a task">
     <button class="tab" role="tab" id="tab-btn-check" aria-selected="true" aria-controls="tab-check"><span class="t-ic" aria-hidden="true"><svg class="ic"><use href="#i-filecheck"/></svg></span><span><b>Layout check</b><small>.docx → Word file with comments · .xml → report</small></span></button>
-    <button class="tab" role="tab" id="tab-btn-cmp" aria-selected="false" aria-controls="tab-cmp"><span class="t-ic" aria-hidden="true"><svg class="ic"><use href="#i-compare"/></svg></span><span><b>Content compare</b><small>Original ↔ Done · XML ↔ Word</small></span></button>
+    <button class="tab" role="tab" id="tab-btn-cmp" aria-selected="false" aria-controls="tab-cmp"><span class="t-ic" aria-hidden="true"><svg class="ic"><use href="#i-compare"/></svg></span><span><b>Content compare</b><small>Original ↔ Done · XML ↔ Word · XML ↔ PDF</small></span></button>
   </div>
 
   <div id="tab-check" role="tabpanel" aria-labelledby="tab-btn-check">
@@ -104,10 +104,11 @@
         <h2 class="step-h"><span class="num">1</span>Choose what to compare</h2>
         <fieldset>
           <legend class="label">Compare</legend>
-          <div class="seg" role="radiogroup">
+          <div class="seg seg-2" role="radiogroup">
             <input type="radio" name="cmode" id="cmode-main" value="main" checked><label for="cmode-main">Main text</label>
             <input type="radio" name="cmode" id="cmode-ref" value="ref"><label for="cmode-ref">References</label>
             <input type="radio" name="cmode" id="cmode-xml" value="xml"><label for="cmode-xml">XML ↔ Word</label>
+            <input type="radio" name="cmode" id="cmode-pdf" value="pdf"><label for="cmode-pdf">XML ↔ PDF</label>
           </div>
         </fieldset>
       </div>
@@ -116,7 +117,7 @@
         <h2 class="step-h"><span class="num">2</span>Add the files</h2>
         <div class="slot">
           <p class="label" id="lbl-o">Original (manuscript before layout)</p>
-          <div class="drop" id="drop-o" tabindex="0" role="button" aria-label="Choose the Original file"><span class="d-ic" aria-hidden="true"><svg class="ic"><use href="#i-upload"/></svg></span><strong id="drop-o-t">Drop the Original file here</strong><small>or click to choose a .docx file</small></div>
+          <div class="drop" id="drop-o" tabindex="0" role="button" aria-label="Choose the Original file"><span class="d-ic" aria-hidden="true"><svg class="ic"><use href="#i-upload"/></svg></span><strong id="drop-o-t">Drop the Original file here</strong><small id="drop-o-s">or click to choose a .docx file</small></div>
           <input type="file" id="file-o" accept=".docx" hidden>
           <div class="file" id="fname-o" aria-live="polite"></div>
         </div>
@@ -161,6 +162,16 @@
 <script>
 <!-- include: src/vendor/abbrev-iso.js -->
 </script>
+<!-- pdf.js (Apache-2.0), kept as text and loaded only when a PDF is compared (src/compare/pdf/pdf-text.js) -->
+<script type="text/plain" id="pdfjs-lib">
+<!-- include: src/vendor/pdfjs/pdf.min.mjs -->
+</script>
+<script type="text/plain" id="pdfjs-worker">
+<!-- include: src/vendor/pdfjs/pdf.worker.min.mjs -->
+</script>
+<script type="text/plain" id="pdfjs-license">
+<!-- include: src/vendor/pdfjs/LICENSE.txt -->
+</script>
 <script>
 <!-- include: src/docx/xml-helpers.js -->
 <!-- include: src/docx/styles.js -->
@@ -179,6 +190,8 @@
 <!-- include: src/compare/xml/jats.js -->
 <!-- include: src/compare/xml/word-side.js -->
 <!-- include: src/compare/xml/compare-xml.js -->
+<!-- include: src/compare/pdf/pdf-text.js -->
+<!-- include: src/compare/pdf/compare-pdf.js -->
 <!-- include: src/checks/xml/xml-check.js -->
 </script>
 <script>

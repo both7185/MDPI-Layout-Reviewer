@@ -1,6 +1,6 @@
 # MDPI Layout Reviewer
 
-A single web page that checks a Word manuscript (`.docx`) against *The MDPI Layout Style Guide* (11th ed.) and writes the findings back into the file as Word comments, or checks one JATS XML file (`.xml`) against the MDPI XML guideline and lists the findings by line. It can also compare two files: Original ↔ Done (main text or references) and JATS XML ↔ Word.
+A single web page that checks a Word manuscript (`.docx`) against *The MDPI Layout Style Guide* (11th ed.) and writes the findings back into the file as Word comments, or checks one JATS XML file (`.xml`) against the MDPI XML guideline and lists the findings by line. It can also compare two files: Original ↔ Done (main text or references), JATS XML ↔ Word, and JATS XML ↔ the typeset PDF.
 
 Everything runs in the browser. No file is uploaded anywhere.
 
@@ -52,12 +52,15 @@ All scripts are plain browser JavaScript (no modules). The engine files share on
 | `src/compare/xml/jats.js` | Reading the JATS XML side |
 | `src/compare/xml/word-side.js` | Reading the Word side for the XML compare (template styles, MathType, equation tables) |
 | `src/compare/xml/compare-xml.js` | `compareXml`: XML ↔ Word |
+| `src/compare/pdf/pdf-text.js` | Reading a PDF's text with pdf.js: lines, paragraphs, italic/bold from font names, superscripts; drops running headers/footers, page and line numbers and the first page's side column; joins words broken at line ends |
+| `src/compare/pdf/compare-pdf.js` | `comparePdf`: XML ↔ PDF. The PDF is the reference; spaces, display equations and text inside figures are not compared, table cells are compared as a set of words |
 | **Page** | |
 | `src/ui/shared.js` | Display helpers used by both tabs |
 | `src/ui/check-tab.js` | Check tab: Word manuscript or XML file, results list, download (Word file or .txt report) |
 | `src/ui/compare-tab.js` | Compare tab |
 | **Third-party code and data** | |
 | `src/vendor/jszip.min.js` | [JSZip](https://stuk.github.io/jszip/) 3.10.1 (MIT or GPLv3), reads and writes `.docx` |
+| `src/vendor/pdfjs/` | [pdf.js](https://mozilla.github.io/pdf.js/) 6.4.299 (Apache-2.0), reads PDF text; kept as text in the page and loaded from a blob: URL only when a PDF is compared, so nothing is downloaded |
 | `src/vendor/abbrev-iso.js` | [abbrevIso](https://marcinwrochna.github.io/abbrevIso/) 1.2 (MIT), ISO 4 title abbreviation |
 | `data/ltwa-2024.tsv`, `data/ltwa-2016.tsv` | List of Title Word Abbreviations (ISSN International Centre), 2024 and 2016 editions |
 | `data/ltwa-short.txt` | Short words abbrevIso leaves out of abbreviations |
@@ -80,7 +83,8 @@ node scripts/regress.mjs --manifest ../test-files/jobs.json --baseline ../releas
   { "type": "xml",   "word": "paper-fc.docx", "xml": "paper.xml" },
   { "type": "main",  "orig": "paper-ori.docx", "done": "paper-done.docx" },
   { "type": "ref",   "orig": "refs-ori.docx", "done": "refs-done.docx" },
-  { "type": "xmlcheck", "xml": "paper.xml" }
+  { "type": "xmlcheck", "xml": "paper.xml" },
+  { "type": "pdf",   "pdf": "paper-proof.pdf", "xml": "paper.xml" }
 ] }
 ```
 
