@@ -90,7 +90,7 @@
       `<div class="tile ${n('xmiss','xpara','xadd','xparax','xchg','xfloat')-res.items.filter(i=>i.where==='ref').length>0?'err':''}"><b>${n('xmiss','xpara','xadd','xparax','xchg','xfloat')-res.items.filter(i=>i.where==='ref'&&/^(xmiss|xpara|xadd|xparax|xchg)$/.test(i.kind)).length}</b><span>Text missing, extra or different</span></div>`+
       `<div class="tile ${n('xfmt')?'err':''}"><b>${n('xfmt')}</b><span>Italic/bold/sup/sub differs</span></div>`+
       `<div class="tile ${refN?'err':''}"><b>${refN}</b><span>In the reference list</span></div>`+
-      `<div class="tile ${n('xmeta','xmath')?'chk':''}"><b>${n('xmeta','xmath')}</b><span>Editor/dates, short equations</span></div>`+
+      `<div class="tile ${n('xmeta')?'chk':''}"><b>${n('xmeta')}</b><span>Editor/dates differ</span></div>`+
       `<div class="tile"><b>${ps.pages}</b><span>PDF pages</span></div>`+
       `<div class="tile"><b>${ps.floats} → ${ps.floatsFound}</b><span>Figures/tables (XML → found in PDF)</span></div>`+
       `<div class="tile"><b>${ps.refs} → ${ps.refsFound}</b><span>References (XML → found in PDF)</span></div>`; } else

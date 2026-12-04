@@ -1,4 +1,7 @@
 /* ---- XML ↔ PDF: the JATS XML must say what the typeset PDF says ---- */
+// math operator names typeset upright in the text font, and end-of-proof boxes
+const PDF_MATHWORD = /^(?:sin|cos|tan|cot|sec|csc|sinh|cosh|tanh|coth|arcsin|arccos|arctan|exp|log|ln|lg|lim|liminf|limsup|sup|inf|max|min|argmax|argmin|det|dim|ker|deg|gcd|mod|diag|tr|trace|rank|span|sgn|sign|Pr|Var|Cov|Proj|Re|Im|grad|div|curl|erf|erfc)$/;
+const PDF_QED = /^[□■∎◻◼▢]$/;
 // The PDF is the reference, as Word is in XML ↔ Word: every message says what to change in the XML.
 // What a PDF cannot tell reliably is left out: spaces (glyphs are placed, not typed), equations (their
 // layout is drawn), text inside figures, and the order of table cells (compared as a set of words).
@@ -70,13 +73,17 @@ async function comparePdf(pdfBuf, xmlText, opts = {}) {
       xDesc(f, 'table').forEach(t => xStream(t, S, xSt0({ zone: 'cell' })));
       const ft = xFirst(f, 'table-wrap-foot'); if (ft) { S.push({ blk: true }); streamFn(ft, S, xSt0({ zone: 'cell' })); }
     }
-    const flat = [];
-    S.forEach(c => {
+    // equations as their characters, in the caption's or the table's zone
+    const flat = []; let capEndF = 0;
+    S.forEach((c, k) => {
+      if (k === capEnd) capEndF = flat.length;
       if (!c.atom) { flat.push(c); return; }
       if (c.disp) return;
-      (c.lin || []).forEach(x => { if (!x.mk && x.c) for (const ch of String(x.c)) flat.push({ ch, i: !!x.it, ctx: { zone: 'cell', math: true }, el: c.el, math: true }); });
+      const z = k < capEnd ? 'cap' : 'cell';
+      (c.lin || []).forEach(x => { if (!x.mk && x.c) for (const ch of String(x.c)) flat.push({ ch, i: !!x.it, ctx: { zone: z, math: true }, el: c.el, math: true }); });
     });
-    xFloats.push({ el: f, kind: m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(), num: m[2], name: m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() + ' ' + m[2], S: flat, capEnd, table: f.localName === 'table-wrap' });
+    if (capEnd >= S.length) capEndF = flat.length;
+    xFloats.push({ el: f, kind: m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(), num: m[2], name: m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() + ' ' + m[2], S: flat, capEnd: capEndF, table: f.localName === 'table-wrap' });
   });
   stat.floats = xFloats.length; stat.refs = xRefs.length;
 
@@ -162,7 +169,9 @@ async function comparePdf(pdfBuf, xmlText, opts = {}) {
     // what the comparer adds itself (“, ” between authors, “. ” after a label) and list labels
     I = I.filter(t => !(t.chars.length && t.chars.every(c => c.syn || (c.ctx && c.ctx.xlab))));
     // headings the PDF prints and the XML keeps as tags (“Abstract”, “Keywords:”), and the colon after a back-matter title
-    D = D.filter(t => !HEADS.has(t.f.toLowerCase()) && !(t.blk && X_LSYM.test(t.k)));
+    D = D.filter(t => !HEADS.has(t.f.toLowerCase()) && !(t.blk && X_LSYM.test(t.k)) && !PDF_QED.test(t.k));
+    // the end-of-proof box: a character in the XML, a drawn square in the PDF
+    I = I.filter(t => !PDF_QED.test(t.k));
     if (o.noise) { D = D.filter(t => !o.noise.has(t.f.toLowerCase())); I = I.filter(t => !o.noise.has(t.f.toLowerCase())); }
     if (D.length && D.every(t => t.cls === 'P') && !I.length) { const pb = prevB && prevB.chars[0] && prevB.chars[0].ctx; if (pb && (pb.title || pb.lab)) return; if (D.every(t => /^[.:]$/.test(t.k))) return; }
     if (!D.length && !I.length) return;
@@ -173,19 +182,16 @@ async function comparePdf(pdfBuf, xmlText, opts = {}) {
       const words = T => T.filter(t => t.cls === 'L' && !/^(and|&)$/i.test(t.k)).map(t => t.f).join(' ');
       if (words(D) === words(I)) return;
     }
-    // equations: only short ones are compared, as characters
-    if (D.some(isMath) || I.some(isMath)) {
-      // text around an equation (or a paragraph with a symbol in a math font): compare the words, leave the equation out
-      const words = T => T.filter(t => !isMath(t) && t.cls === 'L').length;
-      if (words(D) >= 4 || words(I) >= 4) { D = D.filter(t => !isMath(t)); I = I.filter(t => !isMath(t)); }
-    }
-    if (!D.length && !I.length) return;
-    if (D.some(isMath) || I.some(isMath)) {
-      const a = j(D), b = j(I);
-      if (!a || !b || a === b || a.length > 24 || b.length > 24) return;
-      const P = tokP(D[0]); const [s, e] = dRange(D);
-      push({ kind: 'xmath', P, s, e, text: P.text, from: a, to: b, check: true, xline: xlineOf(tokXel(I[0])), page: P.page, where: o.where });
-      return;
+    // equations are not compared: TeX draws them glyph by glyph (sub- and superscripts out of order, accents, ≠ and big
+    // brackets as separate glyphs, math letters in the text's italic font with mathpazo), so what the PDF text says about
+    // an equation is not what it shows. Only real words next to an equation are compared (drones-4610788).
+    // …a hunk next to an equation counts too: a lone italic letter the PDF set apart from the rest of its equation (R⊤t)
+    const nearMath = [prevA, nextA, prevB, nextB].some(t => t && isMath(t));
+    if (D.some(isMath) || I.some(isMath) || nearMath) {
+      const mathish = t => isMath(t) || t.cls !== 'L' || [...t.k].length <= 3 || PDF_MATHWORD.test(t.k) || t.chars.every(c => c.i) || /\p{Ll}\p{Lu}/u.test(t.k);
+      D = D.filter(t => !mathish(t)); I = I.filter(t => !mathish(t));
+      if (!D.length && !I.length) return;
+      if (j(D) === j(I)) return;
     }
     const xl = I.length ? xlineOf(tokXel(I[0])) : prevB ? xlineOf(tokXel(prevB)) : nextB ? xlineOf(tokXel(nextB)) : o.xel ? xlineOf(o.xel) : null;
     // text only in the PDF: reported where it sits in a line the XML also has (a word or phrase missing in the XML),
@@ -266,6 +272,8 @@ async function comparePdf(pdfBuf, xmlText, opts = {}) {
   caps.forEach((c, ci) => { const f = xFloats.find(x => x.name.toLowerCase() === c.name.toLowerCase()); if (!f) return; const cost = capCost(c, ci, f); const b = pick.get(f); if (!b || cost < b.cost) pick.set(f, { ci, cost }); });
   caps.forEach((c, ci) => {
     const f = xFloats.find(x => x.name.toLowerCase() === c.name.toLowerCase());
+    // “Algorithm 1:”, “Box 1.” with no such float in the XML: the XML keeps it in the text (an <array>, <boxed-text>), compared there
+    if (!f && !/^(Figure|Table|Scheme)$/i.test(c.name.split(' ')[0])) return;
     const end = segOf(c, ci);
     const seg = A0.slice(c.k, end); seg.forEach(t => consumed.add(t));
     if (f && pick.get(f).ci !== ci) return;
@@ -383,7 +391,6 @@ async function comparePdf(pdfBuf, xmlText, opts = {}) {
       case 'xadd': return W0 + `delete “${it.to}” ${it.after ? 'after' : 'before'} this`;
       case 'xparax': return W0 + `delete paragraph “${it.to}” (not in the PDF)`;
       case 'xchg': return W0 + `“${it.to}” → “${it.from}”` + (String(it.from).length <= 12 && String(it.to).length <= 12 ? symHint(it.from, it.to) : '');
-      case 'xmath': return `Equation: “${it.to}” → “${it.from}”` + symHint(it.from, it.to);
       case 'xfmt': return W0 + `“${it.from}”: ` + it.sig.split(',').map(d => {
         if (d[1] === '+' || d[1] === '-') return (d[1] === '+' ? 'add ' : 'remove ') + VN[d[0]];
         const [a, b] = d.slice(2).split('>'); return a === 'base' ? `remove <${b}>` : b === 'base' ? `add <${a}>` : `<${b}> → <${a}>`;
@@ -401,7 +408,7 @@ async function comparePdf(pdfBuf, xmlText, opts = {}) {
     }
     return it.kind;
   };
-  const XCHECK = new Set(['xmath', 'xmeta']);
+  const XCHECK = new Set(['xmeta']);
   const findings = items.map(it => {
     const m = msg(it); const eq = /^Equation\b/.test(m);
     return { it, sev: XCHECK.has(it.kind) || it.check ? 'check' : 'error', msg: (it.xline ? `XML line ${it.xline}${eq ? ', ' : ': '}` : 'XML: ') + m };
