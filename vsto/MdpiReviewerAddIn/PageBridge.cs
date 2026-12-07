@@ -8,7 +8,7 @@ namespace MdpiReviewerAddIn
     ///
     /// Messages are plain strings whose fields are separated by character 31 (unit separator).
     ///   host -> page: check|&lt;inbox path&gt;|main|ref|doc     (flags are 1 or 0)
-    ///                 compare|&lt;main|ref|xml&gt;|&lt;inbox path of Original/Word&gt;|&lt;inbox path of Done/XML&gt;
+    ///                 compare|&lt;main|ref|xml|pdf&gt;|&lt;inbox path of Original/Word/PDF&gt;|&lt;inbox path of Done/XML&gt;
     ///                 save|check   or   save|cmp
     ///   page -> host: read|&lt;inbox path&gt;                    (the page holds the file now)
     ///                 state|checkDone|cmpDone|busy|&lt;check save label&gt;|&lt;compare save label&gt;
@@ -32,7 +32,7 @@ namespace MdpiReviewerAddIn
     const r = await fetch(url);
     if (!r.ok) throw new Error('could not read the file (HTTP ' + r.status + ')');
     const name = rel.split('/').pop();
-    const f = new File([await r.blob()], name, { type: /\.xml$/i.test(name) ? 'application/xml' : DOCX });
+    const f = new File([await r.blob()], name, { type: /\.xml$/i.test(name) ? 'application/xml' : /\.pdf$/i.test(name) ? 'application/pdf' : DOCX });
     post('read', rel);
     return f;
   }

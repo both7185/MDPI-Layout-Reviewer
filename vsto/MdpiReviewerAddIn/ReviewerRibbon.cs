@@ -31,10 +31,11 @@ namespace MdpiReviewerAddIn
         <group id=""MdpiContentCompare"" label=""Content compare"">
           <dropDown id=""MdpiCompareMode"" label=""Compare"" getSelectedItemIndex=""GetModeIndex"" onAction=""OnMode""
                     sizeString=""XML to Word ...""
-                    supertip=""Main text or References: the open document is the Done file (after layout). XML to Word: the open document is the Word file that the XML must match."">
+                    supertip=""Main text or References: the open document is the Done file (after layout). XML to Word: the open document is the Word file that the XML must match. XML to PDF: choose a PDF (the correct file) and an .xml; the open document is not used."">
             <item id=""MdpiModeMain"" label=""Main text"" />
             <item id=""MdpiModeRef"" label=""References"" />
             <item id=""MdpiModeXml"" label=""XML to Word"" />
+            <item id=""MdpiModePdf"" label=""XML to PDF"" />
           </dropDown>
           <button id=""MdpiCompare"" getLabel=""GetLabel"" getSupertip=""GetSupertip"" size=""large""
                   imageMso=""ReviewCompareTwoVersions"" onAction=""OnCompare"" getEnabled=""GetEnabled"" />
@@ -93,16 +94,24 @@ namespace MdpiReviewerAddIn
             switch (control.Id)
             {
                 case "MdpiCompare":
-                    return ThisAddIn.CompareModes[AddIn.CompareMode] == "xml" ? "Compare with XML..." : "Compare with Original...";
+                    switch (ThisAddIn.CompareModes[AddIn.CompareMode])
+                    {
+                        case "xml": return "Compare with XML...";
+                        case "pdf": return "Compare XML with PDF...";
+                        default: return "Compare with Original...";
+                    }
                 default: return "";
             }
         }
 
         public string GetSupertip(Office.IRibbonControl control)
         {
-            return ThisAddIn.CompareModes[AddIn.CompareMode] == "xml"
-                ? "Choose the .xml file. It is compared with the open Word document, and the differences appear in the pane."
-                : "Choose the Original file (before layout). The open document is the Done file; content missing or changed in it appears in the pane.";
+            switch (ThisAddIn.CompareModes[AddIn.CompareMode])
+            {
+                case "xml": return "Choose the .xml file. It is compared with the open Word document, and the differences appear in the pane.";
+                case "pdf": return "Choose the PDF file (the correct file), then the .xml file. The XML is compared with the PDF, and the differences appear in the pane. The report can be saved as .txt.";
+                default: return "Choose the Original file (before layout). The open document is the Done file; content missing or changed in it appears in the pane.";
+            }
         }
 
         public int GetModeIndex(Office.IRibbonControl control) { return AddIn.CompareMode; }

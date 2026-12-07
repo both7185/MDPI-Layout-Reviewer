@@ -49,9 +49,10 @@ Add-in สำหรับ Word ที่เปิดตัวตรวจ MDPI L
 | --- | --- | --- |
 | Layout check | **Check this document** | ตรวจไฟล์ .docx ที่เปิดอยู่ทันที (ถ้ายังไม่เซฟจะถามก่อน) |
 | | ช่องติ๊ก **Main text / References / Whole document** | เลือกส่วนที่จะตรวจ (ค่าเริ่มต้นติ๊กครบ เหมือนในเว็บ) |
-| Content compare | ตัวเลือก **Compare**: Main text / References / XML to Word | เลือกแบบที่จะเทียบ |
+| Content compare | ตัวเลือก **Compare**: Main text / References / XML to Word / XML to PDF | เลือกแบบที่จะเทียบ |
 | | **Compare with Original...** | Main text / References: ไฟล์ที่เปิดอยู่คือไฟล์ Done (หลังจัดหน้า) เลือกไฟล์ Original (ก่อนจัดหน้า) แล้วเทียบให้ทันที |
 | | **Compare with XML...** | (โหมด XML to Word) ไฟล์ที่เปิดอยู่คือไฟล์ Word ที่ถูกต้อง เลือกไฟล์ .xml มาเทียบ |
+| | **Compare XML with PDF...** | (โหมด XML to PDF) เลือกไฟล์ PDF (ไฟล์ที่ถูกต้อง) แล้วเลือกไฟล์ .xml ไม่ใช้ไฟล์ที่เปิดอยู่ ผลขึ้นในแถบด้านขวา กดปุ่ม Download the report ในแถบเพื่อเซฟรายงาน .txt |
 | View | **Results pane** | เปิด/ปิดแถบผลตรวจด้านขวา |
 | XML check | **Check XML file...** | เลือกไฟล์ .xml มาตรวจตาม MDPI XML guideline (ไม่แก้ไฟล์ XML) ผลขึ้นในแถบด้านขวา |
 
