@@ -127,6 +127,12 @@
           <input type="file" id="file-d" accept=".docx" hidden>
           <div class="file" id="fname-d" aria-live="polite"></div>
         </div>
+        <div class="slot" id="slot-t" hidden>
+          <p class="label" id="lbl-t">LaTeX (.tex), optional: checks the equations</p>
+          <div class="drop" id="drop-t" tabindex="0" role="button" aria-label="Choose the LaTeX file"><span class="d-ic" aria-hidden="true"><svg class="ic"><use href="#i-upload"/></svg></span><strong id="drop-t-t">Drop the .tex file here</strong><small id="drop-t-s">the source the PDF was made from; its equations are compared with the XML's MathML</small></div>
+          <input type="file" id="file-t" accept=".tex,text/x-tex,text/plain" hidden>
+          <div class="file" id="fname-t" aria-live="polite"></div>
+        </div>
       </div>
 
       <div class="step">
@@ -191,6 +197,7 @@
 <!-- include: src/compare/xml/word-side.js -->
 <!-- include: src/compare/xml/compare-xml.js -->
 <!-- include: src/compare/pdf/pdf-text.js -->
+<!-- include: src/compare/tex/tex-math.js -->
 <!-- include: src/compare/pdf/compare-pdf.js -->
 <!-- include: src/checks/xml/xml-check.js -->
 </script>
