@@ -186,8 +186,8 @@ namespace MdpiReviewerAddIn
         }
 
         /// <summary>
-        /// Content compare. mode is main, ref or xml. original is the Original .docx (or, for xml,
-        /// the Word .docx); done is the Done .docx (or, for xml, the .xml).
+        /// Content compare. mode is main, ref, xml or pdf. original is the Original .docx (for xml
+        /// the Word .docx, for pdf the .pdf); done is the Done .docx (for xml and pdf the .xml).
         /// </summary>
         public Task CompareAsync(string mode, string original, string done, string openDocumentPath)
         {

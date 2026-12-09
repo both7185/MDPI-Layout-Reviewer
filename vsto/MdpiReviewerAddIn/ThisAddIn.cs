@@ -17,7 +17,7 @@ namespace MdpiReviewerAddIn
 
         // Ribbon options (same defaults as the page).
         internal bool PartMain = true, PartRef = true, PartDoc = true;
-        internal static readonly string[] CompareModes = { "main", "ref", "xml" };
+        internal static readonly string[] CompareModes = { "main", "ref", "xml", "pdf" };
         internal int CompareMode; // index into CompareModes
 
         private void ThisAddIn_Startup(object sender, EventArgs e)
@@ -73,12 +73,23 @@ namespace MdpiReviewerAddIn
         /// <summary>
         /// Ribbon "Compare with...". Main text / References: the open document is Done and the
         /// user picks the Original .docx. XML to Word: the open document is the Word file and the
-        /// user picks the .xml.
+        /// user picks the .xml. XML to PDF: the open document is not used; the user picks the PDF
+        /// (the correct file) and then the .xml.
         /// </summary>
         internal async void CompareActiveDocument()
         {
             if (!HasDocument()) return;
             var mode = CompareModes[CompareMode];
+            if (mode == "pdf")
+            {
+                var pdf = PickFile("Step 1 of 2: choose the PDF file (the correct file)", "PDF file (*.pdf)|*.pdf");
+                if (pdf == null) return;
+                var xml = PickFile("Step 2 of 2: choose the XML file to compare with " + Path.GetFileName(pdf), "XML file (*.xml)|*.xml", Path.GetDirectoryName(pdf));
+                if (xml == null) return;
+                EnsureUiContext();
+                await ShowPane().CompareAsync(mode, pdf, xml, xml);
+                return;
+            }
             var doc = ReviewerPane.ReadableDocxPath(Application.ActiveDocument);
             if (doc == null) return;
             string other;
@@ -157,10 +168,11 @@ namespace MdpiReviewerAddIn
             return false;
         }
 
-        private string PickFile(string title, string filter)
+        /// <summary>Open-file dialog; starts in startDir, else the open document's folder.</summary>
+        private string PickFile(string title, string filter, string startDir = null)
         {
-            string dir = null;
-            try { dir = Application.ActiveDocument.Path; } catch { }
+            string dir = startDir;
+            if (string.IsNullOrEmpty(dir)) { try { dir = Application.ActiveDocument.Path; } catch { } }
             using (var dlg = new OpenFileDialog
             {
                 Title = title,
