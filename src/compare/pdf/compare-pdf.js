@@ -42,14 +42,21 @@ async function comparePdf(pdfBuf, xmlText, opts = {}) {
     xEls(meta, 'kwd-group').forEach(kg => { brk(); xEls(kg, 'kwd').forEach((k, j) => { const st = zone('front', { nofmt: true }); if (j) xSynth('; ', XS, st.ctx, k); xStream(k, XS, st); }); brk(); });
   }
   if (body) for (const c of body.children) { if (c.localName === 'sec' && c.getAttribute('sec-type') === 'display-objects') continue; brk(); run(c, 'body'); brk(); }
-  // back matter in its own order; funding is not compared (Both, 2026-11-28), references are compared one by one below
+  // back matter in its own order; references and funding are compared on their own below
   const xRefs = back ? xDesc(back, 'ref') : [];
+  const isFunding = c => /funding/i.test(c.getAttribute('notes-type') || c.getAttribute('sec-type') || c.getAttribute('fn-type') || '') || /^\s*funding\b/i.test((xFirst(c, 'title') || {}).textContent || '');
   if (back) for (const c of back.children) {
     const ln = c.localName;
     if (ln === 'ref-list' || (ln === 'sec' && c.getAttribute('sec-type') === 'display-objects')) continue;
-    if (/funding/i.test(c.getAttribute('notes-type') || c.getAttribute('sec-type') || '') || /^\s*funding\b/i.test((xFirst(c, 'title') || {}).textContent || '')) continue;
+    if (isFunding(c)) continue;
     brk(); run(c, 'back'); brk();
   }
+  // the Funding text: the back-matter Funding section, else <funding-statement> (jimaging-4699340: cut short in the XML)
+  // Only the text is compared, not funders or award ids (Both, 2026-11-28; the statement itself, Both 2026-12-09)
+  const XF = [];
+  { const fs = back ? [...back.children].filter(isFunding) : [];
+    const els = fs.length ? fs : meta ? xDesc(meta, 'funding-statement') : [];
+    els.forEach(el => { XF.push({ blk: true }); for (let c = el.firstChild; c; c = c.nextSibling) { if (c.nodeType === 1 && c.localName === 'title') continue; xStream(c, XF, xSt0({ zone: 'back' })); } XF.push({ blk: true }); }); }
   // equations: a display equation is not compared (its PDF lines are drawn); an inline one is compared as its plain characters
   const XM = [];
   for (let k = 0; k < XS.length; k++) {
@@ -59,7 +66,7 @@ async function comparePdf(pdfBuf, xmlText, opts = {}) {
     (c.lin || []).forEach(x => { if (x.mk || !x.c) return; for (const ch of String(x.c)) XM.push({ ch, i: !!x.it, b: !!x.b, sup: false, sub: false, ctx: { zone: 'body', math: true }, el: c.el, math: true }); });
   }
   // the words of the XML, for joining words broken at a line end
-  const vocab = new Set(); { let w = ''; const add = () => { if (w) vocab.add(w.toLowerCase()); w = ''; }; const all = XM.concat(); X.querySelectorAll('fig, table-wrap, ref').forEach(e => { for (const m of (e.textContent.match(/[\p{L}][\p{L}-]*[\p{L}]|[\p{L}]/gu) || [])) vocab.add(m.toLowerCase()); }); all.forEach(c => { if (c.blk || !c.ch) { add(); return; } if (/[\p{L}-]/u.test(c.ch)) w += c.ch; else add(); }); add(); }
+  const vocab = new Map(); const vAdd = w => { w = w.toLowerCase(); vocab.set(w, (vocab.get(w) || 0) + 1); }; { let w = ''; const add = () => { if (w) vAdd(w); w = ''; }; const all = XM.concat(XF.filter(c => !c.atom)); X.querySelectorAll('fig, table-wrap, ref').forEach(e => { for (const m of (e.textContent.match(/[\p{L}][\p{L}-]*[\p{L}]|[\p{L}]/gu) || [])) vAdd(m); }); all.forEach(c => { if (c.blk || !c.ch) { add(); return; } if (/[\p{L}-]/u.test(c.ch)) w += c.ch; else add(); }); add(); }
   // figures and tables with a label, compared where the PDF places them
   const xFloats = [];
   X.querySelectorAll('fig, table-wrap').forEach(f => {
@@ -92,15 +99,15 @@ async function comparePdf(pdfBuf, xmlText, opts = {}) {
   stat.pages = pages.length;
   if (!pages.some(p => p.items.some(i => i.s.trim()))) throw new Error('This PDF has no text layer (a scan?). Only PDFs with text can be compared.');
   const lay = pdfLayout(pages);
-  const hasWord = w => vocab.has(w);
+  const hasWord = w => vocab.get(w) || 0;
   const { S: PS, blocks: PB, mainSize } = pdfStream(lay.lines, hasWord);
   const bodyFont = (() => { const c = new Map(); lay.lines.forEach(l => l.items.forEach(it => { if (Math.abs(it.size - mainSize) < 1) c.set(it.font, (c.get(it.font) || 0) + it.s.length); })); let b = '', n = -1; c.forEach((v, k) => { if (v > n) { n = v; b = k; } }); return b.replace(/[-,].*$/, ''); })();
-  // zones of the PDF: the reference list, and the Funding paragraph (not compared)
+  // zones of the PDF: the reference list, and the Funding paragraph (compared on its own)
   let refHead = -1; PB.forEach((P, k) => { if (/^\s*(\d+\.?\s*)?(References|Reference List|Bibliography|Literature Cited)\s*$/i.test(P.text)) refHead = k; });
   let refEnd = PB.length; if (refHead >= 0) for (let k = refHead + 1; k < PB.length; k++) if (/^\s*(Disclaimer\/Publisher[’']s Note|Publisher[’']s Note|Disclaimer)\b/i.test(PB[k].text)) { refEnd = k; break; }
   const skipP = new Set(PB.filter(P => /^\s*Funding\s*:/i.test(P.text)));
-  const AS = [], RS = [];
-  { let k = -1; PS.forEach(c => { if (c.blk) { k++; } const P = c.blk ? PB[k] : c.P; if (!P || skipP.has(P)) return; if (refHead >= 0 && P.idx > refHead && P.idx < refEnd) RS.push(c); else if (P.idx !== refHead || refHead < 0) AS.push(c); }); }
+  const AS = [], RS = [], FS = [];
+  { let k = -1; PS.forEach(c => { if (c.blk) { k++; } const P = c.blk ? PB[k] : c.P; if (!P) return; if (skipP.has(P)) { FS.push(c); return; } if (refHead >= 0 && P.idx > refHead && P.idx < refEnd) RS.push(c); else if (P.idx !== refHead || refHead < 0) AS.push(c); }); }
 
   /* --- 3. compare --- */
   const FOLD = { 'µ': 'μ', 'Ω': 'Ω', 'K': 'K', 'Å': 'Å', ' ': ' ', '‐': '-', '‑': '-', 'ϵ': 'ε' };
@@ -140,7 +147,7 @@ async function comparePdf(pdfBuf, xmlText, opts = {}) {
         if (ctx.nofmt || ctx.lab || ctx.title || cb.syn || ctx.math || cb.math || ca.math || ctx.ref) continue;
         const ld = /[\p{L}\p{N}]/u.test(ca.ch); const d = [];
         if (ld && anyIt && /\p{L}/u.test(ca.ch) && !ctx.ignI && !!ca.i !== !!cb.i) d.push(ca.i ? 'i+' : 'i-');
-        if (ld && anyB && !ctx.ignB && !ctx.title && ctx.zone !== 'cell' && ctx.zone !== 'cap' && !!ca.b !== !!cb.b) d.push(ca.b ? 'b+' : 'b-');
+        if (ld && anyB && !ctx.ignB && !ctx.title && !!ca.b !== !!cb.b) d.push(ca.b ? 'b+' : 'b-');
         if (ld) { const av = ca.sup ? 'sup' : ca.sub ? 'sub' : 'base', bv = cb.sup ? 'sup' : cb.sub ? 'sub' : 'base'; if (av !== bv) d.push('v:' + av + '>' + bv); }
         if (!d.length) { if (run && run.P === ca.P && ca.pos > run.e + 1) flushRun(); continue; }
         const sig = d.join(',');
@@ -342,6 +349,17 @@ async function comparePdf(pdfBuf, xmlText, opts = {}) {
     xRefs.forEach(r => { if (r._found) return; const P = PB[refHead] || PB[PB.length - 1]; if (P) push({ kind: 'xrefadd', P, s: 0, e: Math.max(1, Math.min(P.text.length, 10)), text: P.text, from: ((xFirst(r, 'label') || {}).textContent || '').replace(/\.$/, ''), to: clip(r.textContent), xline: xlineOf(r), page: P.page }); });
   }
 
+  /* 3c'. the Funding paragraph: “Funding:” in the PDF, the funding text in the XML */
+  if (FS.length && XF.length) {
+    let FA = tokenize(FS); const fP = tokP(FA[0]);
+    let q = 0; while (q < FA.length && (FA[q].blk || /^(funding|:)$/i.test(FA[q].k))) q++;
+    FA = FA.slice(q);
+    const FB = tokenize(XF);
+    const d = diff(FA, FB);
+    d.hunks.forEach(h => procHunk(h, { where: 'funding', allD: true, anchorP: fP, xel: XF.find(c => c.el) && XF.find(c => c.el).el, A: FA }));
+    fmtPass(FA, FB, d.ops, { where: 'funding' });
+  } else if (FS.length) { const FA = tokenize(FS); const fP = tokP(FA[0]); if (fP) push({ kind: 'xpara', P: fP, s: 0, e: fP.text.length, text: fP.text, from: clip(fP.text), xline: meta ? xlineOf(meta) : null, page: fP.page, where: 'funding' }); }
+
   /* 3d. the first page's side column: academic editor, dates, copyright year */
   const sideText = lay.side.map(l => l.text).join('\n');
   const P1 = PB[0];
@@ -373,7 +391,7 @@ async function comparePdf(pdfBuf, xmlText, opts = {}) {
   if (P1) repairs.forEach(r => push({ kind: 'xstruct', P: P1, s: 0, e: 1, text: P1.text, sub: 'syntax', from: xRepairMsg(r), xline: r.line, page: null }));
 
   /* --- 4. messages (style: “XML line N: …”, “wrong” → “right”, Both 2026-11-28) --- */
-  const WHERE = w => ({ caption: 'Caption: ', cell: 'Table: ', ref: 'Reference: ' })[w] || '';
+  const WHERE = w => ({ caption: 'Caption: ', cell: 'Table: ', ref: 'Reference: ', funding: 'Funding: ' })[w] || '';
   const uC = ch => `${ch} (&#x${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')};)`;
   const symHint = (from, to) => {
     const sp = v => [...new Set([...String(v || '')].filter(ch => !/[A-Za-z0-9\s.,;:()\[\]]/.test(ch)))];
