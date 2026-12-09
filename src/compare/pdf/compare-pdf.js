@@ -387,6 +387,13 @@ async function comparePdf(pdfBuf, xmlText, opts = {}) {
     const cy = sideText.match(/©\s*(\d{4})/); const xcy = xFirst(xFirst(meta, 'permissions'), 'copyright-year');
     if (cy && xcy && xcy.textContent.trim() !== cy[1]) push({ kind: 'xmeta', P: P1, s: 0, e: 1, text: P1.text, sub: 'cyear', from: cy[1], to: xcy.textContent.trim(), xline: xlineOf(xcy), page: 1, side: true });
   }
+  /* 3e. equations, from the .tex the PDF was made from (opts.tex): each one against the XML's MathML */
+  let texStats = null;
+  if (opts.tex) {
+    const tr = texCompare(typeof opts.tex === 'string' ? opts.tex : new TextDecoder().decode(opts.tex), X, xlineOf);
+    texStats = tr.stat;
+    tr.items.forEach((it, k) => { const P = { idx: 1e6 + k, text: it.texSrc, page: null }; items.push({ ...it, P, s: 0, e: 0, text: it.texSrc, page: null }); });
+  }
   // the XML was not well-formed and was read after fixing these
   if (P1) repairs.forEach(r => push({ kind: 'xstruct', P: P1, s: 0, e: 1, text: P1.text, sub: 'syntax', from: xRepairMsg(r), xline: r.line, page: null }));
 
@@ -401,6 +408,7 @@ async function comparePdf(pdfBuf, xmlText, opts = {}) {
     return '';
   };
   const VN = { i: '<italic>', b: '<bold>' };
+  const eqName = it => it.lbl ? `Eq. ${it.lbl}` : it.inline ? 'Inline equation' : 'Equation';
   const msg = it => {
     const W0 = WHERE(it.where);
     switch (it.kind) {
@@ -423,24 +431,40 @@ async function comparePdf(pdfBuf, xmlText, opts = {}) {
         if (it.sub === 'cyear') return `<copyright-year> ${it.to} → ${it.from}`;
         return it.sub;
       case 'xstruct': return it.from;
+      // equations against the .tex (the same wording as XML ↔ Word, with “TeX” for “Word”)
+      case 'xmath': return `${eqName(it)}: “${it.ctxA || ''}${it.to}${it.ctxB || ''}” → “${it.ctxA || ''}${it.from}${it.ctxB || ''}”\nTeX: ${clip(it.full)}\nXML: ${clip(it.fullX)}` + symHint(it.from, it.to);
+      case 'xmathfmt': {
+        const qs = a => [...new Set(a)].map(x => `“${x}”`).join(', ');
+        const fix = [];
+        if (it.itW && it.itW.length) fix.push(it.boldIt ? `make italic ${qs(it.itW)} (mathvariant="bold-italic")` : `make italic ${qs(it.itW)} (<mi> without mathvariant)`);
+        if (it.itX && it.itX.length) fix.push(`make upright ${qs(it.itX)} (mathvariant="normal")`);
+        if (it.bW && it.bW.length) fix.push(`make bold ${qs(it.bW)} (mathvariant="bold" or "bold-italic")`);
+        if (it.bX && it.bX.length) fix.push(`remove bold ${qs(it.bX)} (delete mathvariant="bold…")`);
+        (it.vD || []).forEach(d => { const ss = qs(d.s); if (d.w !== 'normal') fix.push(`${ss} → mathvariant="${d.w}"`); else if (d.wi === 'u') fix.push(`${ss} → mathvariant="normal"`); else fix.push(`${ss}: delete mathvariant="${d.x}…"`); });
+        return `${eqName(it)}: ` + fix.join('; ');
+      }
+      case 'xmathrows': return `${eqName(it)}: ${it.to} → ${it.from} rows (<mtr>), as in the TeX\nTeX: ${clip(it.texSrc)}`;
+      case 'xmathmiss': return `add the equation at TeX line ${it.texLine} (not found in the XML): ${clip(it.texSrc)}`;
     }
     return it.kind;
   };
   const XCHECK = new Set(['xmeta']);
   const findings = items.map(it => {
-    const m = msg(it); const eq = /^Equation\b/.test(m);
+    const m = msg(it); const eq = /^(Equation\b|Eq\. |Inline equation\b)/.test(m);
     return { it, sev: XCHECK.has(it.kind) || it.check ? 'check' : 'error', msg: (it.xline ? `XML line ${it.xline}${eq ? ', ' : ': '}` : 'XML: ') + m };
   });
   findings.sort((a, b) => (a.it.side ? -1 : 0) - (b.it.side ? -1 : 0) || a.it.P.idx - b.it.P.idx || a.it.s - b.it.s);
   // the same finding twice (a word in a caption and in the running text) is listed once
   const seen = new Set(); const uniq = findings.filter(f => { const k = f.msg + '|' + f.it.P.idx + '|' + f.it.s; if (seen.has(k)) return false; seen.add(k); return true; });
-  const out = uniq.map(f => { const it = f.it; return { kind: it.kind, sev: f.sev, para: null, label: it.page ? `PDF p. ${it.page}` : '', page: it.page || null, text: it.side ? lay.side.map(l => l.text).join(' ') : it.P.text, s: it.side ? 0 : it.s, e: it.side ? 0 : it.e, from: it.from, to: it.to, xline: it.xline || null, where: it.where || null, msg: f.msg }; });
+  const out = uniq.map(f => { const it = f.it; return { kind: it.kind, sev: f.sev, para: null, label: it.page ? `PDF p. ${it.page}` : it.texLine ? `TeX line ${it.texLine}` : '', page: it.page || null, text: it.side ? lay.side.map(l => l.text).join(' ') : it.P.text, s: it.side ? 0 : it.s, e: it.side ? 0 : it.e, from: it.from, to: it.to, xline: it.xline || null, where: it.where || null, ...(it.texLine ? { texLine: it.texLine } : {}), msg: f.msg }; });
   const pdfStats = { pages: stat.pages, tok: stat.tok, same: stat.same, floats: stat.floats, floatsFound: stat.floatsFound, refs: stat.refs, refsFound: stat.refsFound, pdfFloats: caps.length };
-  return { mode: 'pdf', items: out, pdfStats, blob: null, stats: { totalTok: 0, missTok: 0 } };
+  const res = { mode: 'pdf', items: out, pdfStats, blob: null, stats: { totalTok: 0, missTok: 0 } };
+  if (texStats) res.texStats = { texDisp: texStats.texDisp, texInline: texStats.texInline, xmlDisp: texStats.xmlDisp, xmlInline: texStats.xmlInline, paired: texStats.paired, skipped: texStats.skipped, unknown: texStats.unknown };
+  return res;
 }
 // plain-text report of an XML ↔ PDF comparison
 function comparePdfReport(res, names) {
-  const L = [`XML ↔ PDF comparison`, `XML: ${names.xml}`, `PDF: ${names.pdf}`, `${res.items.length} difference(s)`, ''];
-  res.items.forEach((it, k) => { L.push(`${k + 1}. [${it.sev === 'check' ? 'Check' : 'Fix'}]${it.page ? ` PDF page ${it.page}` : ''}`); L.push('   ' + it.msg.replace(/\n/g, '\n   ')); });
+  const L = [`XML ↔ PDF comparison`, `XML: ${names.xml}`, `PDF: ${names.pdf}`].concat(names.tex ? [`TeX (equations): ${names.tex}`] : []).concat([`${res.items.length} difference(s)`, '']);
+  res.items.forEach((it, k) => { L.push(`${k + 1}. [${it.sev === 'check' ? 'Check' : 'Fix'}]${it.page ? ` PDF page ${it.page}` : it.texLine ? ` TeX line ${it.texLine}` : ''}`); L.push('   ' + it.msg.replace(/\n/g, '\n   ')); });
   return L.join('\n') + '\n';
 }
