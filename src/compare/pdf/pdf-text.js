@@ -13,8 +13,8 @@ function pdfLib() {
   PDF_LIB.catch(() => { PDF_LIB = null; });
   return PDF_LIB;
 }
-// ligatures typeset as one glyph
-const PDF_LIG = { 'ﬀ': 'ff', 'ﬁ': 'fi', 'ﬂ': 'fl', 'ﬃ': 'ffi', 'ﬄ': 'ffl', 'ﬅ': 'st', 'ﬆ': 'st' };
+// ligatures typeset as one glyph; TeX's \Delta comes out as ∆ (U+2206 increment), which is Δ (U+0394) in MDPI XML
+const PDF_LIG = { 'ﬀ': 'ff', 'ﬁ': 'fi', 'ﬂ': 'fl', 'ﬃ': 'ffi', 'ﬄ': 'ffl', 'ﬅ': 'st', 'ﬆ': 'st', '∆': 'Δ' };
 // spacing accents → combining marks
 const PDF_ACC = { 'ˇ': '\u030C', '´': '\u0301', '`': '\u0300', '¨': '\u0308', '˜': '\u0303', 'ˆ': '\u0302', '˘': '\u0306', '˙': '\u0307', '¯': '\u0304', '˚': '\u030A', '˝': '\u030B' };
 const PDF_IT = /ital|oblique|slant|[-,]it\b|[-,]bi\b|cmmi|cmti|cmsl|cmbxti|mathit/i;
@@ -135,8 +135,10 @@ function pdfStream(lines, hasWord) {
     if (!cont) newBlock(l);
     else {
       // join with the line before: a hyphen at its end is a line-break hyphen unless the XML has the hyphenated word
+      // more often than the joined one (capitals after it too: “DI-⏎COM”, “Cycle-⏎GAN”, “FUJI-⏎FILM”; the XML has
+      // “CycleGAN” 40 times and the keyword “Cycle-GAN” once, jimaging-4699340)
       const t = P.text; const m = t.match(/([\p{L}]+)-$/u); const nx = (l.text.trim().match(/^[\p{L}]+/u) || [''])[0];
-      if (m && nx && /^\p{Ll}/u.test(nx) && hasWord((m[1] + nx).toLowerCase()) && !hasWord((m[1] + '-' + nx).toLowerCase())) {
+      if (m && nx && hasWord((m[1] + nx).toLowerCase()) > hasWord((m[1] + '-' + nx).toLowerCase())) {
         // drop the hyphen already written
         S.pop(); P.text = P.text.slice(0, -1);
       } else if (!/[-–—/]$/.test(t) || /\s-$/.test(t)) put(' ', {}, l);
