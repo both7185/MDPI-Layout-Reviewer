@@ -11,15 +11,15 @@
   try{ const t = localStorage.getItem('mdpi-tab'); if(t && $(t)) $(t).click(); }catch(e){}
   if(location.hash === '#compare') $('tab-btn-cmp').click();
 
-  const files = { o:null, d:null, t:null };
+  const files = { o:null, d:null, x:null };
   const curMode = () => (document.querySelector('input[name=cmode]:checked')||{}).value || 'main';
   function wire(k){
     const drop = $('drop-'+k), inp = $('file-'+k);
     const pick = f => { if(!f) return; let slot = k; const m = curMode();
       // an .xml file always goes in the bottom slot (XML ↔ Word, or XML ↔ PDF when that mode is on); a .pdf file means XML ↔ PDF, top slot
       // a .tex file: the equations of XML ↔ PDF (third slot)
-      if(/\.tex$/i.test(f.name)){ if(m!=='pdf'){ $('cmode-pdf').checked = true; setModeUI(); } files.t = f; $('fname-t').textContent = f.name + ' · ' + Math.round(f.size/1024).toLocaleString('en-US') + ' KB'; status(''); return; }
-      if(k==='t'){ status('This slot takes the .tex file only.', true); return; }
+      if(/\.tex$/i.test(f.name)){ if(m!=='pdf'){ $('cmode-pdf').checked = true; setModeUI(); } files.x = f; $('fname-x').textContent = f.name + ' · ' + Math.round(f.size/1024).toLocaleString('en-US') + ' KB'; status(''); return; }
+      if(k==='x'){ status('This slot takes the .tex file only.', true); return; }
       if(/\.xml$/i.test(f.name)){ if(m!=='xml' && m!=='pdf'){ $('cmode-xml').checked = true; setModeUI(); } slot = 'd'; }
       else if(/\.pdf$/i.test(f.name)){ if(m!=='pdf'){ $('cmode-pdf').checked = true; setModeUI(); } if(files.o && !/\.pdf$/i.test(files.o.name)) files.o = null; slot = 'o'; }
       else if(!/\.docx$/i.test(f.name)){ status(m==='pdf' ? 'Only .pdf (top), .xml (bottom) and .tex (optional) files.' : m==='xml' ? 'Only .docx (top) and .xml (bottom) files.' : 'Only .docx files.', true); return; }
@@ -33,7 +33,7 @@
     drop.addEventListener('dragleave', ()=> drop.classList.remove('drag'));
     drop.addEventListener('drop', e=>{ e.preventDefault(); drop.classList.remove('drag'); pick(e.dataTransfer.files[0]); });
   }
-  wire('o'); wire('d'); wire('t');
+  wire('o'); wire('d'); wire('x');
   function status(t, err){ const s=$('cmp-status'); s.textContent=t; s.className='status'+(err?' err':''); }
   // XML mode: the top slot takes the Word file, the bottom slot the XML
   function setModeUI(){
@@ -49,7 +49,7 @@
     $('cmp-run').textContent = pdf ? 'Compare XML with PDF' : x ? 'Compare XML with Word' : 'Compare content';
     if(files.o && (pdf ? !/\.pdf$/i.test(files.o.name) : !/\.docx$/i.test(files.o.name))){ files.o = null; $('fname-o').textContent = ''; }
     if(files.d && (x ? !/\.xml$/i.test(files.d.name) : !/\.docx$/i.test(files.d.name))){ files.d = null; $('fname-d').textContent = ''; }
-    $('slot-t').hidden = !pdf; if(!pdf && files.t){ files.t = null; $('fname-t').textContent = ''; }
+    $('slot-x').hidden = !pdf; if(!pdf && files.x){ files.x = null; $('fname-x').textContent = ''; }
     $('cmp-run').disabled = !(files.o && files.d);
   }
   document.querySelectorAll('input[name=cmode]').forEach(r=> r.addEventListener('change', setModeUI));
@@ -65,10 +65,10 @@
     try{
       const lang = 'en';
       const cmode = document.querySelector('input[name=cmode]:checked').value;
-      res = cmode === 'pdf' ? await comparePdf(await files.o.arrayBuffer(), await files.d.text(), { lang, tex: files.t ? await files.t.text() : undefined, onPage: (n, N) => status(`Reading the PDF… page ${n} of ${N}`) })
+      res = cmode === 'pdf' ? await comparePdf(await files.o.arrayBuffer(), await files.d.text(), { lang, tex: files.x ? await files.x.text() : undefined, onPage: (n, N) => status(`Reading the PDF… page ${n} of ${N}`) })
         : cmode === 'xml' ? await compareXml(await files.o.arrayBuffer(), await files.d.text(), { lang }) : await compareDocx(await files.o.arrayBuffer(), await files.d.arrayBuffer(), { lang, mode: cmode });
       res.lang = lang;
-      if (cmode === 'pdf') res.blob = new Blob([comparePdfReport(res, { pdf: files.o.name, xml: files.d.name, tex: files.t ? files.t.name : '' })], { type: 'text/plain;charset=utf-8' });
+      if (cmode === 'pdf') res.blob = new Blob([comparePdfReport(res, { pdf: files.o.name, xml: files.d.name, tex: files.x ? files.x.name : '' })], { type: 'text/plain;charset=utf-8' });
       outName = cmode === 'pdf' ? files.d.name.replace(/\.xml$/i,'') + '_pdf-compare.txt' : files.o.name.replace(/\.docx$/i,'') + (cmode === 'xml' ? '_xml-compare.docx' : cmode === 'ref' ? '_ref-compare.docx' : '_missing-in-done.docx');
       filter = 'all'; render(); UIX.reveal($('cmp-results'));
       const xs = res.xmlStats, same = xs && xs.tok ? xs.same / xs.tok : 1;

@@ -127,11 +127,12 @@
           <input type="file" id="file-d" accept=".docx" hidden>
           <div class="file" id="fname-d" aria-live="polite"></div>
         </div>
-        <div class="slot" id="slot-t" hidden>
-          <p class="label" id="lbl-t">LaTeX (.tex), optional: checks the equations</p>
-          <div class="drop" id="drop-t" tabindex="0" role="button" aria-label="Choose the LaTeX file"><span class="d-ic" aria-hidden="true"><svg class="ic"><use href="#i-upload"/></svg></span><strong id="drop-t-t">Drop the .tex file here</strong><small id="drop-t-s">the source the PDF was made from; its equations are compared with the XML's MathML</small></div>
-          <input type="file" id="file-t" accept=".tex,text/x-tex,text/plain" hidden>
-          <div class="file" id="fname-t" aria-live="polite"></div>
+        <!-- “-x” (not “-t”): the Layout check tab already uses id="drop-t" -->
+        <div class="slot" id="slot-x" hidden>
+          <p class="label" id="lbl-x">LaTeX (.tex), optional: checks the equations</p>
+          <div class="drop" id="drop-x" tabindex="0" role="button" aria-label="Choose the LaTeX file"><span class="d-ic" aria-hidden="true"><svg class="ic"><use href="#i-upload"/></svg></span><strong id="drop-x-t">Drop the .tex file here</strong><small id="drop-x-s">the source the PDF was made from; its equations are compared with the XML's MathML</small></div>
+          <input type="file" id="file-x" accept=".tex,text/x-tex,text/plain" hidden>
+          <div class="file" id="fname-x" aria-live="polite"></div>
         </div>
       </div>
 
