@@ -720,9 +720,20 @@ async function compareXml(docxBuf, xmlText, opts) {
       if (lt === 'simple' && !lab && !lis.every(li => X_LSYM.test(((xFirst(li, 'p') || li).textContent || '').trim().charAt(0)))) sPush(p0, { kind: 'xstruct', sub: 'listnosym', from: g, xline: xlineOf(l), check: true }, 1);
       return;
     }
-    if (lab) return;
-    const want = X_LT[fmt]; if (!want || lt === want || (want === 'order' && lt === 'arabic')) return;
-    sPush(p0, { kind: 'xstruct', sub: 'list', from: fmt, to: lt, want, xline: xlineOf(l) }, 1);
+    const want = X_LT[fmt];
+    if (!lab && want && lt !== want && !(want === 'order' && lt === 'arabic')) { sPush(p0, { kind: 'xstruct', sub: 'list', from: fmt, to: lt, want, xline: xlineOf(l) }, 1); return; }
+    // the label of each item: what Word numbers (“(1)”) ↔ the <label> or what list-type prints (“1.”) (Both, 2026-12-11)
+    // labels typed in Word (“(1)⇥”) are compared in the text already
+    const bad = [];
+    lis.forEach(li => {
+      const p = xFirst(li, 'p') || li; const b = anchorOf(p); if (!b || !b.P.num || b.P.num.fmt === 'bullet' || b.P.num.fmt === 'none') return;
+      const wl = (b.P.label || '').replace(/\s+/g, ''); const xl = xListLabel(li); if (!wl || xl == null || !X_NUMLAB.test(wl)) return;
+      if (wl === xl) return;
+      if (!xl && p.textContent.replace(/\s+/g, '').startsWith(wl)) return; // typed before the text in the XML
+      bad.push({ li, wl, xl });
+    });
+    if (bad.length) { const f = bad[0]; const hasLab = !!xFirst(f.li, 'label');
+      sPush(xFirst(f.li, 'p') || f.li, { kind: 'xstruct', sub: 'listlab', from: f.wl, to: f.xl, lt, hasLab, n: bad.length, all: bad.length === lis.length, xline: xlineOf(xFirst(f.li, 'label') || f.li) }, 1); }
   });
   // article DOI ↔ volume / issue / article number
   const tv = n => (meta && xFirst(meta, n) ? xFirst(meta, n).textContent.trim() : '');
@@ -894,6 +905,9 @@ async function compareXml(docxBuf, xmlText, opts) {
           case 'inlineblock': return tx('สมการในบรรทัด: <mml:math> ใน <inline-formula> มี display="block" จึงแสดงเป็นสมการแยกบรรทัด → เอา display="block" ออก', 'Inline equation: remove display="block"');
           case 'list': { const F = { bullet: tx('สัญลักษณ์หัวข้อย่อย (bullet)', 'bullets'), decimal: tx('ตัวเลข 1. 2. 3.', 'numbers 1. 2. 3.'), lowerLetter: 'a. b. c.', upperLetter: 'A. B. C.', lowerRoman: 'i. ii. iii.', upperRoman: 'I. II. III.' }; return tx(`รายการ: Word ใช้${F[it.from] || it.from} แต่ XML ใส่ list-type="${it.to}" → ควรเป็น list-type="${it.want}"`, `List: list-type="${it.to}" → "${it.want}" (Word uses ${F[it.from] || it.from})`); }
           case 'listsym': return tx(`รายการ: Word ใช้สัญลักษณ์ “${it.from}” แต่ XML ใส่ list-type="bullet" ซึ่งจะแสดงเป็น • → ควรเป็น list-type="simple" และใส่สัญลักษณ์ใน <label> หรือพิมพ์ไว้หน้าข้อความ`, `List: list-type="bullet" → "simple", with “${it.from}” in <label>`);
+          case 'listlab': { const sh = it.to ? `“${it.to}”` : tx('ไม่มี', 'nothing'); const more = it.n > 1 ? tx(` (${it.n} รายการ)`, ` (${it.n} items)`) : '';
+            const fix = it.hasLab ? `<label>${it.to}</label> → <label>${it.from}</label>` : `add <label>${it.from}</label> to each item (list-type="${it.lt}" shows ${sh})`;
+            return tx(`ป้ายรายการไม่ตรงกับ Word: XML แสดง ${sh} แต่ Word แสดง “${it.from}”${more}`, `List label: ${sh} → “${it.from}”${more}; ${fix}`); }
           case 'listnosym': return tx(`รายการ: Word ใช้สัญลักษณ์ “${it.from}” แต่รายการ list-type="simple" ใน XML ไม่มีสัญลักษณ์ (ไม่มี <label> และไม่ได้พิมพ์ไว้หน้าข้อความ)`, `List: add “${it.from}” in <label> (list-type="simple" shows no symbol)`);
           case 'doi': return tx(`DOI ของบทความ “${it.from}” ไม่ตรงกับ volume ${it.vol}, issue ${it.iss}, elocation-id ${it.eloc} ใน XML (ควรเป็น 10.3390/${it.to})`, `Article DOI “${it.from}” → 10.3390/${it.to} (volume ${it.vol}, issue ${it.iss}, elocation-id ${it.eloc})`);
           case 'date': return tx(`วันที่ใน XML เรียงผิด: ${it.to} มาก่อน ${it.from}`, `Dates out of order: ${it.to} before ${it.from}`);

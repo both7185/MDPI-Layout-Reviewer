@@ -314,7 +314,29 @@ async function comparePdf(pdfBuf, xmlText, opts = {}) {
   const A1 = A0.filter(t => !consumed.has(t));
   const main = diff(A1, B0);
   stat.tok = A1.length; main.ops.forEach(op => { if (op[0] === '=') stat.same++; });
-  main.hunks.forEach(h => procHunk(h, { where: 'body', A: A1, anchorP: PB[0] }));
+  // list labels: what the PDF prints before each item (“(1)”) ↔ the <label> or what list-type prints (“1.”) (Both, 2026-12-11)
+  const labA = new Set();
+  { const aOf = new Map(); main.ops.forEach(op => { if (op[0] === '=') aOf.set(B0[op[2]], op[1]); });
+    const firstTok = new Map();
+    B0.forEach(t => { if (!t.chars.length || t.chars.every(c => c.syn || (c.ctx && c.ctx.xlab))) return; const el = tokXel(t); const li = el && el.closest ? el.closest('list-item') : null; if (li && !firstTok.has(li)) firstTok.set(li, t); });
+    const perList = new Map();
+    firstTok.forEach((t, li) => {
+      const ia = aOf.get(t); if (ia == null) return; const a = A1[ia]; const c0 = a.chars[0]; if (!c0 || !c0.line) return;
+      const lt = String(c0.line.text || '').trim(); const k = lt.indexOf(a.t); if (k <= 0) return;
+      const pl = lt.slice(0, k).replace(/\s+/g, ''); if (!pl || pl.length > 6) return;
+      const xl = xListLabel(li); if (xl == null) return;
+      if (!X_NUMLAB.test(pl) && !(xl && X_NUMLAB.test(xl))) return; // bullet symbols on both sides: not compared
+      const lab = []; for (let j = ia - 1; j >= 0 && A1[j].chars[0] && A1[j].chars[0].line === c0.line && tokP(A1[j]) === tokP(a); j--) lab.unshift(A1[j]);
+      lab.forEach(x => labA.add(x));
+      if (pl === xl.replace(/\s+/g, '')) return;
+      const l = li.parentNode; if (!perList.has(l)) perList.set(l, []); perList.get(l).push({ li, pl, xl, a, lab });
+    });
+    perList.forEach((bad, l) => { const f = bad[0]; const P = tokP(f.a); const [s, e] = f.lab.length ? dRange(f.lab) : dRange([f.a]); const hasLab = !!xFirst(f.li, 'label'); const lt = l.getAttribute('list-type') || '';
+      const sh = f.xl ? `“${f.xl}”` : 'nothing'; const more = bad.length > 1 ? ` (${bad.length} items)` : '';
+      const fix = hasLab ? `<label>${f.xl}</label> → <label>${f.pl}</label>` : `add <label>${f.pl}</label> to each item (list-type="${lt}" shows ${sh})`;
+      push({ kind: 'xstruct', sub: 'listlab', P, s, e, text: P.text, from: `List label: ${sh} → “${f.pl}”${more}; ${fix}`, xline: xlineOf(xFirst(f.li, 'label') || f.li), page: P.page, where: 'body' }); });
+  }
+  main.hunks.forEach(h => procHunk(h, { where: 'body', A: A1, anchorP: PB[0], consumed: labA }));
   fmtPass(A1, B0, main.ops, { where: 'body' });
 
   /* 3c. references, one by one by their number */

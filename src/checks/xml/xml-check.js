@@ -44,6 +44,34 @@ function checkXml(xmlText, opts = {}) {
   { const bad = text.match(/[\uE000-\uF8FF\uFFFD]/g); if (bad) E('body', 'chars', art, `Replace ${bad.length} box character(s) (${[...new Set(bad)].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(', ')}) with the real Unicode character`, '5.1 Symbols: UTF-8 Unicode', '');
     const raw = []; const re = /[^\x00-\x7F]/gu; let m; const lines = text.split('\n'); lines.forEach((l, i) => { if (raw.length < 20) while ((m = re.exec(l)) !== null && raw.length < 20) raw.push({ ch: m[0], line: i + 1 }); re.lastIndex = 0; });
     raw.forEach(r => F.push({ sev: 'check', part: 'body', cat: 'chars', line: r.line, msg: `Write “${r.ch}” as &#x${r.ch.codePointAt(0).toString(16).toUpperCase()};`, rule: '5.1 Symbols: “&#xCharacter code;”', excerpt: lines[r.line - 1].trim().slice(0, 140) })); }
+  // prime: an apostrophe or quote mark used as a prime in an equation (k′, f″) → ′ &#x2032; / ″ &#x2033; (Both, 2026-12-11)
+  { const PR = /['\u2019\u02B9]/; const seen = new Set();
+    [...X.getElementsByTagNameNS(MMLNS, 'mi'), ...X.getElementsByTagNameNS(MMLNS, 'mo'), ...X.getElementsByTagNameNS(MMLNS, 'mtext'), ...X.getElementsByTagNameNS(MMLNS, 'mn')].forEach(t => {
+      const v = t.textContent; if (!PR.test(v) || seen.has(t)) return; seen.add(t);
+      const pe = t.parentNode; if (pe && /^(mover|munderover)$/.test(pe.localName) && pe.firstElementChild !== t) return; // an accent over a letter
+      const two = /['\u2019\u02B9]\s*['\u2019\u02B9]/.test(v);
+      const ch = v.match(PR)[0]; const code = 'U+' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0');
+      const ln = lineAt(t); const lines = text.split('\n');
+      F.push({ sev: 'error', part: partOf(t), cat: 'equations', line: ln, msg: `Prime in equation: “${ch}” (${code}) → ${two ? '″ &#x2033;' : '′ &#x2032;'}`, rule: 'Primes are ′ (&#x2032;) and ″ (&#x2033;), not an apostrophe or right quotation mark', excerpt: clip(ln ? lines[ln - 1].trim() : `<${t.localName}>${v}</${t.localName}>`) }); });
+    // 5′/3′ ends of nucleic acids in the text (guide: “prime” ′ 2032, not ’ 2019 or ' 0027)
+    const tw = X.createTreeWalker(art, 4); let n;
+    while ((n = tw.nextNode())) { const pe = n.parentNode; if (!pe || pe.namespaceURI === MMLNS) continue; for (const m of n.nodeValue.matchAll(/(?:^|[^\w.])([35])(['\u2019\u00B4])(?=\s*(?:[-\u2013]|end\b|ends\b|UTR|termin|flank|OH\b|[ACGTUN]{4}))/g))
+        C(partOf(pe), 'chars', pe, `“${m[1]}${m[2]}” → “${m[1]}′” (&#x2032;)`, 'Nucleic acids: 5′/3′ use prime ′ (2032), not ’ (2019) or \' (0027)', n.nodeValue); }
+  }
+  // China: no province in an address (affiliations; conference and publisher locations in references)
+  { const PROV = 'Anhui|Fujian|Gansu|Guangdong|Guizhou|Hainan|Hebei|Heilongjiang|Henan|Hubei|Hunan|Jiangsu|Jiangxi|Jilin|Liaoning|Qinghai|Shaanxi|Shandong|Shanxi|Sichuan|Yunnan|Zhejiang|Guangxi(?: Zhuang)?|Inner Mongolia|Nei Mongol|Ningxia(?: Hui)?|Xinjiang(?: Uygur| Uyghur)?|Tibet|Xizang';
+    const segRe = new RegExp(`^(?:${PROV})(?:\\s+(?:Province|Autonomous Region))?$`, 'i');
+    const cn = /\bChina\b/;
+    const look = (el, where) => { const t = txt(el); if (!cn.test(t)) return;
+      const segs = t.split(/\s*[,;]\s*/);
+      segs.forEach((sg, k) => { const s0 = sg.replace(/\b\d{5,6}\b/g, '').replace(/\s+/g, ' ').trim(); if (!segRe.test(s0)) return;
+        if (!segs.slice(k + 1).some(x => cn.test(x))) return; // the province comes before “China”
+        const city = /^Jilin$/i.test(s0) && !/Province/i.test(sg); // Jilin is also a city
+        const want = segs.filter((x, j) => j !== k).join(', ');
+        add(city ? 'check' : 'error', where === 'aff' ? 'front' : 'ref', 'address', el, where === 'aff' ? `Delete province “${s0}” (China: City Postcode, China)` : `Delete province: “${clip(t)}” → “${clip(want)}”`, 'Chinese addresses have no province (e.g., “Wuhan 430000, China”; “Beijing, China”)', t); }); };
+    if (meta) xDesc(meta, 'aff').forEach(a => look(a, 'aff'));
+    xDesc(art, 'conf-loc').concat(xDesc(art, 'publisher-loc')).forEach(e => look(e, 'ref'));
+  }
   // every <xref> must reach an element of its own type
   const RT = { bibr: ['ref'], fig: ['fig'], table: ['table-wrap'], 'disp-formula': ['disp-formula'], aff: ['aff'], fn: ['fn'], 'table-fn': ['fn'], app: ['app', 'supplementary-material'], sec: ['sec'], corresp: ['corresp'], 'supplementary-material': ['supplementary-material', 'app'], scheme: ['fig'], 'boxed-text': ['boxed-text'], statement: ['statement'], list: ['list'] };
   xDesc(art, 'xref').forEach(x => {
