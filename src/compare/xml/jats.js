@@ -97,6 +97,19 @@ function xAnonFloat(node, out, st, opt) {
   }
   out.push({ blk: true });
 }
+// what a list item shows before its text: its <label>, else what list-type prints (order “1.”, alpha-lower “a.”, roman-upper “I.”, bullet “•”);
+// list-type="simple" or none: '' (the label, if any, is typed in the text). null when the list-type is unknown
+function xListLabel(li) {
+  const lab = xFirst(li, 'label'); if (lab) return lab.textContent.replace(/\s+/g, '').trim();
+  const l = li.parentNode; const lt = ((l && l.getAttribute('list-type')) || '').trim(); const n = xEls(l, 'list-item').indexOf(li) + 1;
+  const F = { order: 'decimal', arabic: 'decimal', 'alpha-lower': 'lowerLetter', 'alpha-upper': 'upperLetter', 'roman-lower': 'lowerRoman', 'roman-upper': 'upperRoman' }[lt];
+  if (F) return fmtNum(n, F) + '.';
+  if (lt === 'bullet') return '•';
+  if (lt === 'simple' || !lt) return '';
+  return null;
+}
+// a list label that is a number or letter (“(1)”, “a.”, “iv)”), not a bullet symbol
+const X_NUMLAB = /^[(\[]?(?:\d{1,3}|[A-Za-z]{1,2}|[ivxlIVXL]{1,6})[.)\]:]?$/;
 // Wingdings / Symbol bullet glyphs as Unicode, for messages
 const X_GLYPH = { '\uF0FC': '✓', '\uF0FB': '✗', '\uF0D8': '➢', '\uF0A7': '▪', '\uF076': '❖', '\uF0E0': '→', '\uF0E8': '➔', '\uF0F0': '⇨', '\uF06E': '■', '\uF071': '❑', '\uF0A8': '◻', '\uF0B7': '•', '\uF0D9': '◆', '\uF0C4': '►', o: 'o' };
 const X_LSYM = /^(?:[\p{So}•▪◦‣⁃·○●■□◆◇►▸▹▻→⇒⇨➔➜➝➞➟➠➡➤✓✔✗✘–—*\-]|o)$/u;
