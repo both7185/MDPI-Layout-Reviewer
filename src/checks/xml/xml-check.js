@@ -58,6 +58,11 @@ function checkXml(xmlText, opts = {}) {
     while ((n = tw.nextNode())) { const pe = n.parentNode; if (!pe || pe.namespaceURI === MMLNS) continue; for (const m of n.nodeValue.matchAll(/(?:^|[^\w.])([35])(['\u2019\u00B4])(?=\s*(?:[-\u2013]|end\b|ends\b|UTR|termin|flank|OH\b|[ACGTUN]{4}))/g))
         C(partOf(pe), 'chars', pe, `“${m[1]}${m[2]}” → “${m[1]}′” (&#x2032;)`, 'Nucleic acids: 5′/3′ use prime ′ (2032), not ’ (2019) or \' (0027)', n.nodeValue); }
   }
+  // script small l: <mml:mi mathvariant="script">l</mml:mi> → <mml:mo>&#x1D4C1;</mml:mo> (Both, 2026-12-11)
+  { const lines = text.split('\n');
+    [...X.getElementsByTagNameNS(MMLNS, 'mi')].forEach(t => { if ((t.getAttribute('mathvariant') || '').trim() !== 'script' || t.textContent.trim() !== 'l') return;
+      const ln = lineAt(t); const pf = t.prefix ? t.prefix + ':' : '';
+      F.push({ sev: 'error', part: partOf(t), cat: 'equations', line: ln, msg: `<${pf}mi mathvariant="script">l</${pf}mi> → <${pf}mo>&#x1D4C1;</${pf}mo>`, rule: 'Script small l is written as the character 𝓁 (&#x1D4C1;)', excerpt: clip(ln ? lines[ln - 1].trim() : '') }); }); }
   // China: no province in an address (affiliations; conference and publisher locations in references)
   { const PROV = 'Anhui|Fujian|Gansu|Guangdong|Guizhou|Hainan|Hebei|Heilongjiang|Henan|Hubei|Hunan|Jiangsu|Jiangxi|Jilin|Liaoning|Qinghai|Shaanxi|Shandong|Shanxi|Sichuan|Yunnan|Zhejiang|Guangxi(?: Zhuang)?|Inner Mongolia|Nei Mongol|Ningxia(?: Hui)?|Xinjiang(?: Uygur| Uyghur)?|Tibet|Xizang';
     const segRe = new RegExp(`^(?:${PROV})(?:\\s+(?:Province|Autonomous Region))?$`, 'i');
