@@ -352,7 +352,7 @@ async function comparePdf(pdfBuf, xmlText, opts = {}) {
       const r = xByNum.get(s.n);
       if (!r) { const [a, b] = dRange([RA[s.k]]); push({ kind: 'xrefmiss', P, s: a, e: b, text: P.text, from: String(s.n), page: P.page }); return; }
       stat.refsFound++; r._found = true;
-      const Xr = []; const elem = xRefStream(r, Xr);
+      const Xr = []; const elem = xRefStream(r, Xr, xIdSkip(seg.map(t => t.k).join(' ')));
       // the PDF prints the DOI (“https://doi.org/10.…”), which xRefStream leaves out
       // …only when the PDF shows one: a DOI the XML adds is not reported (Both, 2026-11-28)
       const pdfDoi = /\bdoi\b/i.test(seg.map(t => t.k).join(' '));
@@ -393,13 +393,13 @@ async function comparePdf(pdfBuf, xmlText, opts = {}) {
     const hist = xFirst(meta, 'history');
     const xd = t => hist ? xEls(hist, 'date').find(d => (d.getAttribute('date-type') || '') === t) : null;
     const pubEl = xEls(meta, 'pub-date').find(d => /^(epub|pub)$/.test(d.getAttribute('pub-type') || d.getAttribute('date-type') || '')) || null;
-    [['Received', 'received', xd('received')], ['Revised', 'rev-recd', xd('rev-recd')], ['Accepted', 'accepted', xd('accepted')], ['Published', 'published', pubEl]].forEach(([lab, dt, el]) => {
-      const p = dateIn(new RegExp(lab + ':?\\s*(\\d{1,2})\\s+([A-Za-z]+)\\s+(\\d{4})', 'i'));
+    [...X_DATES.map(([dt, lab]) => [lab, dt, xd(dt)]), ['Published', 'published', pubEl]].forEach(([lab, dt, el]) => {
+      const p = dateIn(new RegExp(lab.replace(' ', '\\s+') + ':?\\s*(\\d{1,2})\\s+([A-Za-z]+)\\s+(\\d{4})', 'i'));
       if (!p) return; const x = xDate(el);
       if (!x) { push({ kind: 'xmeta', P: P1, s: 0, e: 1, text: P1.text, sub: 'datemiss', from: p.txt, to: dt, xline: xlineOf(hist || meta), page: 1, side: true }); return; }
       if (x.d !== p.d || x.m !== p.m || x.y !== p.y) push({ kind: 'xmeta', P: P1, s: 0, e: 1, text: P1.text, sub: 'date', from: fmtD(p), to: fmtD(x), lab, dt, xline: xlineOf(el), page: 1, side: true });
     });
-    const em = sideText.replace(/\n/g, ' ').match(/Academic Editors?:\s*(.+?)(?=\s+(?:Received|Revised|Accepted|Published|Citation|Copyright)\b|$)/i);
+    const em = sideText.replace(/\n/g, ' ').match(/Academic Editors?:\s*(.+?)(?=\s+(?:Received|First Decision|Revised|Accepted|Published|Citation|Copyright)\b|$)/i);
     if (em) {
       const pNames = em[1].split(/\s*(?:,|\band\b)\s*/).map(s => s.trim()).filter(Boolean);
       const xEd = xDesc(meta, 'contrib').filter(c => c.getAttribute('contrib-type') === 'editor').map(c => { const nm = xFirst(c, 'name'); const g = nm && xFirst(nm, 'given-names'), s = nm && xFirst(nm, 'surname'); return { t: [g && g.textContent.trim(), s && s.textContent.trim()].filter(Boolean).join(' ') || c.textContent.trim(), el: c }; });

@@ -140,12 +140,16 @@ function xFormulaLin(node, st) {
 }
 const X_CTX0 = {};
 const xInUrl = (P, pos) => { if (!P) return false; if (!P._urls) { P._urls = []; const re = /(?:https?:\/\/|www\.)\S+|\S+@\S+\.\S+|\b10\.\d{4,9}\/\S+/g; let m; while ((m = re.exec(P.text)) !== null) P._urls.push([m.index, m.index + m[0].length]); } return P._urls.some(([a, b]) => pos >= a && pos < b); };
+// history dates and how the article shows them; rev-request is “First Decision” (Both, 2026-12-30)
+const X_DATES = [['received', 'Received'], ['rev-request', 'First Decision'], ['rev-recd', 'Revised'], ['accepted', 'Accepted']];
+const X_DATE_LB = 'Received|First Decision|Revised|Accepted|Published';
 const xSt0 = (ctx = X_CTX0) => ({ i: false, b: false, sup: false, sub: false, ctx });
 const xSynth = (s, out, ctx, el, o = {}) => { for (const ch of s) out.push({ ch, i: !!o.i, b: !!o.b, sup: !!o.sup, sub: false, ctx, el, syn: true }); };
 
 // one reference as the text MDPI shows (element-citation: names “Surname, G.; …”, parts in order; mixed-citation: as written); true for an element-citation
 const X_REF_IT = /^(article-title|chapter-title|part-title|trans-title|data-title|italic)$/;
-function xRefStream(r, out) {
+// skip: identifiers left out of the stream, e.g. {pmid, pmcid} when the other file does not show them
+function xRefStream(r, out, skip) {
   const cit = xEls(r, /^(mixed-citation|element-citation|citation-alternatives|nlm-citation)$/)[0];
   if (!cit) return false;
   const c0 = cit.localName === 'citation-alternatives' ? (xEls(cit, /citation$/)[0] || cit) : cit;
@@ -156,7 +160,7 @@ function xRefStream(r, out) {
       if (c.nodeType !== 1) continue;
       const ln = c.localName;
       if (ln === 'person-group') { xEls(c, /^(name|string-name|collab|etal)$/).forEach((nm, j) => { if (j) xSynth('; ', out, st.ctx, nm); if (nm.localName === 'etal') { xSynth('et al.', out, st.ctx, nm); return; } if (nm.localName === 'collab') { xStream(nm, out, st); return; } const s = xFirst(nm, 'surname'), g = xFirst(nm, 'given-names'), sf = xFirst(nm, 'suffix'); if (s) xStream(s, out, st); if (g) { xSynth(', ', out, st.ctx, nm); xStream(g, out, st); } if (sf) { xSynth(', ', out, st.ctx, nm); xStream(sf, out, st); } }); if (!mixed) xSynth(' ', out, st.ctx, c); continue; }
-      if (ln === 'label' || ln === 'object-id' || (ln === 'pub-id' && /^doi$/i.test(c.getAttribute('pub-id-type') || ''))) continue;
+      if (ln === 'label' || ln === 'object-id' || (ln === 'pub-id' && (/^doi$/i.test(c.getAttribute('pub-id-type') || '') || (skip && skip.has((c.getAttribute('pub-id-type') || '').toLowerCase()))))) continue;
       const ctx = { ...st.ctx, refIt: X_REF_IT.test(ln) || st.ctx.refIt, free: st.ctx.free || (!mixed && /^(comment|std|date-in-citation|uri|ext-link|isbn|issn|annotation|series|access-date)$/.test(ln)) };
       // MDPI shows <pub-id pub-id-type="arxiv">2303.11366</pub-id> as “arXiv:2303.11366”
       if (!mixed && ln === 'pub-id' && /^arxiv$/i.test(c.getAttribute('pub-id-type') || '') && !/^\s*arxiv/i.test(c.textContent)) xSynth('arXiv:', out, ctx, c);
@@ -174,6 +178,8 @@ function xRefStream(r, out) {
   return !mixed;
 }
 
+// a PMID or PMCID the XML adds to a reference is normal tagging work, as a DOI is: compared only when Word or the PDF shows one (Both, 2026-12-30)
+const xIdSkip = text => new Set([['pmid', /\bPMID\b/i], ['pmcid', /\bPMC(?:ID\b|\s?\d)/i]].filter(([, re]) => !re.test(text)).map(([k]) => k));
 // a group or organisation written as a person (<name><surname>STROBE Initiative</surname></name>, no <given-names>) belongs in <collab>
 const X_ORG = /\b(Initiative|Group|Organi[sz]ation|Association|Society|Committee|Council|Agency|Institute|Institution|Department|Ministry|Office|Foundation|Consortium|Network|Cent(?:er|re)|Collaborat(?:ion|ive|ors)|Board|Commission|Panel|Team|Task Force|Working Party|Union|University|Bureau|Service|Company|Corporation|Federation|Alliance|Program(?:me)?|Project|Authority|Administration|Registry|Trust|Investigators|Inc|Ltd|LLC|GmbH|Co)\b\.?/;
 // every <name> with a <surname> but no <given-names>, in the author and editor list and in the references:
