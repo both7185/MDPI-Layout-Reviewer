@@ -297,7 +297,7 @@ async function compareXml(docxBuf, xmlText, opts) {
 
   /* --- 1. body text --- */
   const dFlow = []; let dParas = 0, dEq = 0;
-  const X_BOXT = /^\s*(Academic Editors?|Received|Revised|Accepted|Published|Copyright|Citation|Publisher[’']s Note)\s*:/i;
+  const X_BOXT = /^\s*(Academic Editors?|Received|First Decision|Revised|Accepted|Published|Copyright|Citation|Publisher[’']s Note)\s*:/i;
   const isBoxP = P => X_BOXT.test(P.text) || /academic_?editor|history|copyright/i.test((P.styleName || '') + (P.styleId || ''));
   const boxSet = new Set();
   for (let k = Math.max(0, flowStart); k < Math.min(backStart, flowStart + 60); k++) { const b = blocks[k]; if (floatSet.has(b)) continue; const ps = (b.kind === 'p' ? [b.p] : b.t.paras).filter(pNE); if (ps.length && ps.every(isBoxP)) boxSet.add(b); }
@@ -487,7 +487,7 @@ async function compareXml(docxBuf, xmlText, opts) {
   const hist = meta ? xFirst(meta, 'history') : null;
   if (hist) {
     const ds = t => xEls(hist, 'date').filter(d => d.getAttribute('date-type') === t);
-    [['received', 'Received'], ['rev-recd', 'Revised'], ['accepted', 'Accepted']].forEach(([t, lb]) => { const D = ds(t); if (D.length) metaLines.push({ label: lb, el: D[0], val: D.map(dstr).filter(Boolean).join('; ') }); });
+    X_DATES.forEach(([t, lb]) => { const D = ds(t); if (D.length) metaLines.push({ label: lb, el: D[0], val: D.map(dstr).filter(Boolean).join('; ') }); });
   }
   const pub = meta ? (xEls(meta, 'pub-date').find(d => /epub|electronic/.test((d.getAttribute('pub-type') || '') + (d.getAttribute('date-type') || '') + (d.getAttribute('publication-format') || ''))) || null) : null;
   if (pub && xFirst(pub, 'day')) metaLines.push({ label: 'Published', el: pub, val: dstr(pub) });
@@ -502,7 +502,7 @@ async function compareXml(docxBuf, xmlText, opts) {
     const a0 = dFront.findIndex(P => /abstract/i.test(P.styleName + P.styleId) || /^\s*(Highlights|Abstract|Simple Summary|Featured Application)\s*(:|$)/i.test(P.text));
     const a1 = a0 < 0 ? -1 : dFront.findIndex((P, k) => k > a0 && /^\s*Key\s*words?\s*:/i.test(P.text));
     if (a1 > a0) absRange = dFront.slice(a0, a1);
-    if (a1 > a0) absParas = dFront.slice(a0, a1).filter(P => !/^(Citation|Copyright|Publisher’s Note|Received|Revised|Accepted|Published|Academic Editors?)\s*:/i.test(P.text.trim()) && !/^\s*abstract\s*:?\s*$/i.test(P.text) && !/^[\s\-–—_]*$/.test(P.text));
+    if (a1 > a0) absParas = dFront.slice(a0, a1).filter(P => !/^(Citation|Copyright|Publisher’s Note|Received|First Decision|Revised|Accepted|Published|Academic Editors?)\s*:/i.test(P.text.trim()) && !/^\s*abstract\s*:?\s*$/i.test(P.text) && !/^[\s\-–—_]*$/.test(P.text));
   }
   // the Word paragraphs under “Simple Summary” / “Highlights” / “Featured Application”, up to the abstract itself
   const tSegs = [];
@@ -527,7 +527,7 @@ async function compareXml(docxBuf, xmlText, opts) {
       const re = new RegExp('(^|;\\s*|\\t)\\s*' + u.label.replace(/s$/, '') + 's?\\s*:', 'i');
       let P = null, m = null; for (const Q of dFront) { if (used.has(Q) && !Q._metaSeg) continue; const mm = re.exec(Q.text); if (mm) { P = Q; m = mm; break; } }
       if (!P) return; used.add(P);
-      const s = m.index + m[1].length; const n2 = P.text.slice(s + 1).search(/;\s*(Received|Revised|Accepted|Published|Academic Editors?)\s*:/i); const e = n2 >= 0 ? s + 1 + n2 : P.text.length;
+      const s = m.index + m[1].length; const n2 = P.text.slice(s + 1).search(new RegExp(`;\\s*(${X_DATE_LB}|Academic Editors?)\\s*:`, 'i')); const e = n2 >= 0 ? s + 1 + n2 : P.text.length;
       if (s > 0 || e < P.text.length) P._metaSeg = true;
       if (u.label === 'Published' && !/\d/.test(P.text.slice(s, e))) return;
       const Ds = []; xDocStream(P, Ds, { label: false, from: s, to: e });
@@ -544,7 +544,7 @@ async function compareXml(docxBuf, xmlText, opts) {
     else xDocStream(best, Ds, { from, label: false });
     diffStreams(Ds, out, { where: 'front', xel: u.el, noPara: true, noSpace: u.type === 'authors' });
   });
-  dFront.forEach(P => { if (used.has(P)) return; const t = P.text.trim(); if (/^(abstract|article|communication|review)\s*:?$/i.test(t) && !subj) return; if (/^\s*abstract\s*:?\s*$/i.test(t) || /^(Citation|Copyright|Publisher’s Note|Received|Revised|Accepted|Published|Academic Editors?)\s*:/i.test(t) || /^[\s\-–—_]*$/.test(t)) return; push({ kind: 'xpara', P, s: 0, e: Math.max(1, P.text.length), text: P.text, from: clip(P.text), where: 'front' }); });
+  dFront.forEach(P => { if (used.has(P)) return; const t = P.text.trim(); if (/^(abstract|article|communication|review)\s*:?$/i.test(t) && !subj) return; if (/^\s*abstract\s*:?\s*$/i.test(t) || /^(Citation|Copyright|Publisher’s Note|Received|First Decision|Revised|Accepted|Published|Academic Editors?)\s*:/i.test(t) || /^[\s\-–—_]*$/.test(t)) return; push({ kind: 'xpara', P, s: 0, e: Math.max(1, P.text.length), text: P.text, from: clip(P.text), where: 'front' }); });
 
   /* --- 4. back matter --- */
   const xBack = [];
@@ -633,7 +633,7 @@ async function compareXml(docxBuf, xmlText, opts) {
     const xPub = xDesc(r, 'pub-id').find(p => /^doi$/i.test(p.getAttribute('pub-id-type') || ''));
     const dd0 = doiOf(P.text); if (xPub && dd0) { const s0 = P.text.indexOf(dd0); if (s0 >= 0) skip.push([s0, s0 + dd0.length]); }
     const Ds = []; xDocStream(P, Ds, { from, label: false, skip });
-    const Xs = []; const elem = refStream(r, Xs);
+    const Xs = []; const elem = refStream(r, Xs, xIdSkip(P.text));
     diffStreams(Ds, Xs, { where: 'ref', ref: true, bag: true, moves: true, wordsOnly: elem, noise: elem ? REF_NOISE : null, noSpace: elem, noPara: false, xel: r, anchorP: P });
     const dd = dd0, xd = ((xPub || {}).textContent || doiOf(r.textContent) || '').trim();
     if (dd && xd && dd.toLowerCase() !== xd.trim().toLowerCase()) { const s = P.text.indexOf(dd); push({ kind: 'xchg', P, s: Math.max(0, s), e: Math.max(1, s + dd.length), text: P.text, from: dd, to: xd.trim(), xline: xlineOf(r), where: 'ref', doi: true }); }
@@ -743,10 +743,10 @@ async function compareXml(docxBuf, xmlText, opts) {
     const m = aid.textContent.trim().match(/^10\.3390\/([a-z]+)(\d+)$/i); const exp = vol + iss.padStart(2, '0') + eloc.padStart(4, '0');
     if (m && m[2] !== exp) sPush(aid, { kind: 'xstruct', sub: 'doi', from: aid.textContent.trim(), to: m[1] + exp, vol, iss, eloc, xline: xlineOf(aid) }, 1);
   }
-  // history dates in order: received ≤ revised ≤ accepted ≤ published
+  // history dates in order: received ≤ first decision ≤ revised ≤ accepted ≤ published
   const dv = d => { const y = xFirst(d, 'year'), mo = xFirst(d, 'month'), dy = xFirst(d, 'day'); return y ? Number(y.textContent) * 10000 + (mo ? Number(mo.textContent) : 0) * 100 + (dy ? Number(dy.textContent) : 0) : 0; };
   const dseq = [];
-  if (hist) [['received', 'Received'], ['rev-recd', 'Revised'], ['accepted', 'Accepted']].forEach(([t, lb]) => xEls(hist, 'date').filter(d => d.getAttribute('date-type') === t).forEach(d => dseq.push({ lb, d, v: dv(d) })));
+  if (hist) X_DATES.forEach(([t, lb]) => xEls(hist, 'date').filter(d => d.getAttribute('date-type') === t).forEach(d => dseq.push({ lb, d, v: dv(d) })));
   if (pub && dv(pub)) dseq.push({ lb: 'Published', d: pub, v: dv(pub) });
   for (let k = 1; k < dseq.length; k++) if (dseq[k].v && dseq[k - 1].v && dseq[k].v < dseq[k - 1].v) sPush(dseq[k].d, { kind: 'xstruct', sub: 'date', from: dseq[k - 1].lb + ' ' + dstr(dseq[k - 1].d), to: dseq[k].lb + ' ' + dstr(dseq[k].d), xline: xlineOf(dseq[k].d) }, 1);
   dseq.forEach(({ lb, d }) => { const mo = Number((xFirst(d, 'month') || {}).textContent || 1), dy = Number((xFirst(d, 'day') || {}).textContent || 1); if (!(mo >= 1 && mo <= 12 && dy >= 1 && dy <= 31)) sPush(d, { kind: 'xstruct', sub: 'baddate', from: lb, to: [(xFirst(d, 'day') || {}).textContent, (xFirst(d, 'month') || {}).textContent, (xFirst(d, 'year') || {}).textContent].filter(Boolean).join('/'), xline: xlineOf(d) }, 1); });

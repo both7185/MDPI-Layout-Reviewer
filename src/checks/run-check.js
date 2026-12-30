@@ -100,7 +100,7 @@ function runCheck(model, opts) {
   const textOf = P => P.text.replace(/￼/g, ' ').trim();
   const sname = P => (P.styleName || '').toLowerCase();
   // the editor/dates/copyright box (a one-cell table, anywhere in the file, even after the first heading)
-  const BOX_LINE = /^(Citation|Academic Editors?|Academic Editor\(s\)|Received|Revised|Accepted|Published|Copyright|Publisher[’']s Note)\s*:|^©/i;
+  const BOX_LINE = /^(Citation|Academic Editors?|Academic Editor\(s\)|Received|First Decision|Revised|Accepted|Published|Copyright|Publisher[’']s Note)\s*:|^©/i;
   for (const T of model.tables) if (T.paras.filter(p => BOX_LINE.test(textOf(p))).length >= 2) { T.box = true; T.paras.forEach(p => { p.inBox = true; }); }
   // a Highlights block before the abstract (a “Highlights” line, its items, up to the “Abstract” line) is not the abstract
   const isHighlights = P => /^highlights?\s*:?\s*$/i.test(textOf(P));

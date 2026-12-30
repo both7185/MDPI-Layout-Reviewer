@@ -163,9 +163,9 @@ function checkXml(xmlText, opts = {}) {
     if (!xFirst(meta, 'volume')) C('front', 'dates', meta, 'Add <volume>', '4.2.8'); if (!xFirst(meta, 'elocation-id') && !xFirst(meta, 'fpage')) E('front', 'dates', meta, 'Add <elocation-id> (or <fpage>/<lpage>)', '4.2.8');
     const hist = xFirst(meta, 'history'); const hd = {};
     if (!hist) E('front', 'dates', meta, 'Add <history> (received/accepted dates)', '4.2.10');
-    else { xEls(hist, 'date').forEach(d => { const t = d.getAttribute('date-type'); const nm = { received: 'Received', 'rev-recd': 'Revised', accepted: 'Accepted' }[t]; if (!nm) { E('front', 'dates', d, `date-type="${t}" → received, rev-recd or accepted`, '4.2.10'); return; } const v = dCheck(d, nm + ' date', true); if (!hd[t]) hd[t] = { v, d }; });
+    else { xEls(hist, 'date').forEach(d => { const t = d.getAttribute('date-type'); const nm = Object.fromEntries(X_DATES)[t]; if (!nm) { E('front', 'dates', d, `date-type="${t}" → received, rev-request (First Decision), rev-recd or accepted`, '4.2.10'); return; } const v = dCheck(d, nm + ' date', true); if (!hd[t]) hd[t] = { v, d }; });
       ['received', 'accepted'].forEach(t => { if (!hd[t]) E('front', 'dates', hist, `Add <date date-type="${t}">`, '4.2.10'); });
-      const seq = [['received', hd.received], ['rev-recd', hd['rev-recd']], ['accepted', hd.accepted], ['published', pubD ? { v: pubD, d: ep } : null]].filter(x => x[1] && x[1].v);
+      const seq = [['received', hd.received], ['first decision', hd['rev-request']], ['rev-recd', hd['rev-recd']], ['accepted', hd.accepted], ['published', pubD ? { v: pubD, d: ep } : null]].filter(x => x[1] && x[1].v);
       for (let k = 1; k < seq.length; k++) if (seq[k][1].v < seq[k - 1][1].v) E('front', 'dates', seq[k][1].d, `Wrong order: ${seq[k][0]} date is before ${seq[k - 1][0]} date`, '4.2.10'); }
     // 4.2.11 copyright
     const perm = xFirst(meta, 'permissions');
